@@ -211,11 +211,14 @@ pub struct EditableBuffer {
     pending_insert_escape: Option<PendingInsertEscape>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct PendingInsertEscape {
     matched_sequence_bytes: usize,
     start: Cursor,
     inserted_text_bytes: usize,
+    // Byte-limit rejection can leave holes in the conceptual prefix. Keep the
+    // actual contribution of each scalar so overlap never removes literal text.
+    inserted_characters: Vec<usize>,
 }
 
 impl EditableBuffer {
@@ -312,6 +315,24 @@ impl EditableBuffer {
     #[must_use]
     pub const fn viewport(&self) -> &Viewport {
         &self.viewport
+    }
+
+    /// Updates the pane dimensions and reveals the cursor in the resized pane.
+    ///
+    /// Height is measured in logical lines; width and gutter are display cells.
+    /// Zero height or width is normalized to one, as in [`Viewport::new`]. Text,
+    /// mode, cursor, desired column, and a pending Insert escape sequence are
+    /// preserved. Only viewport geometry and the scroll position can change.
+    pub fn resize(&mut self, height: usize, width: usize, gutter: usize) {
+        self.viewport = Viewport::new(
+            self.viewport.top(),
+            self.viewport.left(),
+            height,
+            width,
+            gutter,
+        )
+        .with_desired_column(self.viewport.desired_column());
+        self.reveal_cursor();
     }
 
     /// Returns the logical lines, including a final empty line after a trailing newline.
@@ -458,6 +479,31 @@ impl EditableBuffer {
 
     fn handle_insert_character(&mut self, character: char) -> EditOutcome {
         if let Some(mut pending) = self.pending_insert_escape.take() {
+            let sequence = &self.insert_escape_sequence.sequence;
+            if !sequence[pending.matched_sequence_bytes..].starts_with(character) {
+                // Retain the longest suffix that is also a prefix and can
+                // accept this character (e.g. aab in aaab). A mismatch commits
+                // only the discarded part as literal text.
+                let matched = &sequence[..pending.matched_sequence_bytes];
+                let overlap = matched
+                    .char_indices()
+                    .enumerate()
+                    .skip(1)
+                    .find(|(_, (byte, _))| {
+                        let suffix = &matched[*byte..];
+                        sequence.starts_with(suffix)
+                            && sequence[suffix.len()..].starts_with(character)
+                    });
+                if let Some((scalars, (byte, _))) = overlap {
+                    let committed: usize = pending.inserted_characters.drain(..scalars).sum();
+                    pending.start = Cursor::new(
+                        pending.start.line(),
+                        pending.start.byte_column() + committed,
+                    );
+                    pending.inserted_text_bytes -= committed;
+                    pending.matched_sequence_bytes -= byte;
+                }
+            }
             let expected = self.insert_escape_sequence.sequence[pending.matched_sequence_bytes..]
                 .chars()
                 .next();
@@ -476,6 +522,13 @@ impl EditableBuffer {
                         .inserted_text_bytes
                         .saturating_add(character.len_utf8());
                 }
+                pending
+                    .inserted_characters
+                    .push(if outcome == EditOutcome::Changed {
+                        character.len_utf8()
+                    } else {
+                        0
+                    });
                 self.pending_insert_escape = Some(pending);
                 return outcome;
             }
@@ -504,6 +557,11 @@ impl EditableBuffer {
             } else {
                 0
             },
+            inserted_characters: vec![if outcome == EditOutcome::Changed {
+                character.len_utf8()
+            } else {
+                0
+            }],
         });
         outcome
     }

@@ -146,6 +146,8 @@ the escape prefix and applies the same cursor normalization as Esc. Call
 `InsertEscapeSequence::disabled()` for literal `jj`, or construct a replacement
 such as `InsertEscapeSequence::new("jk")`.
 
+Call `buffer.resize(height, width, gutter)` when the pane changes size.
+
 `cargo test -p vim-navigation --doc` verifies the Rust examples in this README
 and the API documentation, including the multi-line editor example.
 

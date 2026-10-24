@@ -128,7 +128,11 @@ focus/target change followed by `flush_pending_input`, or caller abandonment
 cannot lose text. Completing `jj` removes the escape prefix and uses the same
 Normal cursor normalization as Esc. `InsertEscapeSequence::disabled()` permits
 literal `jj`, and `InsertEscapeSequence::new` replaces it. Tests cover these
-paths with multiline input, UTF-8 boundaries, and full byte limits.
+paths with multiline input, UTF-8 boundaries, and full byte limits. Overlapping
+prefixes preserve their longest usable suffix: an `aab` escape recognizes the
+suffix of `aaab`, leaving the first `a` literal even when insertions hit the byte
+limit. `EditableBuffer::resize` updates height, width, and gutter, reveals the
+cursor, and preserves text, mode, desired column, and pending escape recognition.
 
 ChronoGit never creates `EditableBuffer`. Its Git, diff, source, and commit
 text stays read-only. ChronoGit owns terminal key events, resource-aware marks

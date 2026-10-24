@@ -4,6 +4,16 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+### Added
+
+- `vim-navigation`'s `EditableBuffer::resize` updates pane geometry while
+  retaining cursor, mode, desired column, and pending Insert escape recognition.
+
+### Fixed
+
+- Recognize overlapping custom Insert escapes, including partially rejected
+  prefixes at the editable buffer's byte limit.
+
 ## 0.8.0
 
 This release pairs ChronoGit 0.8.0 with `vim-navigation` 0.2.0.
