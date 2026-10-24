@@ -217,22 +217,32 @@ pub fn apply(lines: &[&str], position: Cursor, viewport: &mut Viewport, motion: 
         MotionKind::WindowTop => {
             cursor.line = viewport
                 .top
-                .saturating_add(count.saturating_sub(1))
+                .saturating_add(count.min(viewport.height).saturating_sub(1))
                 .min(buffer.last_line());
             cursor.column = first_non_blank(buffer.line(cursor.line));
         }
         MotionKind::WindowMiddle => {
             cursor.line = viewport
                 .top
-                .saturating_add(viewport.height.saturating_sub(1) / 2)
+                .saturating_add(
+                    buffer
+                        .len()
+                        .saturating_sub(viewport.top)
+                        .min(viewport.height)
+                        .saturating_sub(1)
+                        / 2,
+                )
                 .min(buffer.last_line());
             cursor.column = first_non_blank(buffer.line(cursor.line));
         }
         MotionKind::WindowBottom => {
-            cursor.line = viewport
+            let bottom = viewport
                 .top
-                .saturating_add(viewport.height.saturating_sub(count))
+                .saturating_add(viewport.height.saturating_sub(1))
                 .min(buffer.last_line());
+            cursor.line = bottom
+                .saturating_sub(count.saturating_sub(1))
+                .max(viewport.top.min(buffer.last_line()));
             cursor.column = first_non_blank(buffer.line(cursor.line));
         }
         MotionKind::SentenceBackward => {

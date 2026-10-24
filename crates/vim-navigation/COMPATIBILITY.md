@@ -133,6 +133,8 @@ prefixes preserve their longest usable suffix: an `aab` escape recognizes the
 suffix of `aaab`, leaving the first `a` literal even when insertions hit the byte
 limit. `EditableBuffer::resize` updates height, width, and gutter, reveals the
 cursor, and preserves text, mode, desired column, and pending escape recognition.
+Public-contract regressions in `tests/regressions.rs` cover these lifecycle and
+motion boundaries without requiring Vim.
 
 ChronoGit never creates `EditableBuffer`. Its Git, diff, source, and commit
 text stays read-only. ChronoGit owns terminal key events, resource-aware marks

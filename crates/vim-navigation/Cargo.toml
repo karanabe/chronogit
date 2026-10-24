@@ -14,6 +14,7 @@ categories = ["text-editors", "command-line-interface"]
 include = [
     "/src/**",
     "/tests/**",
+    "/benches/**",
     "/README.md",
     "/COMPATIBILITY.md",
     "/LICENSE-APACHE",
@@ -23,6 +24,10 @@ publish = ["crates-io"]
 
 [dependencies]
 unicode-width = "0.2.2"
+
+[[bench]]
+name = "navigation"
+harness = false
 
 [lints.rust]
 unsafe_code = "forbid"

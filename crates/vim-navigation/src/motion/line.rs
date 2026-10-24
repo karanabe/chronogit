@@ -38,7 +38,7 @@ pub(super) fn last_column(line: &str) -> usize {
 pub(super) fn first_non_blank(line: &str) -> usize {
     line.char_indices()
         .find(|(_, character)| !character.is_whitespace())
-        .map_or(0, |(column, _)| column)
+        .map_or_else(|| last_column(line), |(column, _)| column)
 }
 
 pub(super) fn first_non_blank_from(line: &str, start: usize) -> usize {
@@ -106,13 +106,22 @@ pub(super) fn screen_end_column(line: &str, viewport: Viewport) -> usize {
 
 pub(super) fn screen_last_non_blank(line: &str, viewport: Viewport) -> usize {
     let (start, end) = visible_source_columns(viewport);
-    line.char_indices()
-        .rev()
-        .find(|(column, character)| {
-            let display = display_column(line, *column);
-            display >= start && display < end && !character.is_whitespace()
-        })
-        .map_or_else(|| byte_at_display(line, start), |(column, _)| column)
+    let mut display = 0usize;
+    let mut found = None;
+    for (column, character) in line.char_indices() {
+        if display >= end {
+            break;
+        }
+        if display >= start && !character.is_whitespace() {
+            found = Some(column);
+        }
+        display = display.saturating_add(if character == '\t' {
+            next_tabstop(display)
+        } else {
+            UnicodeWidthChar::width(character).unwrap_or(0)
+        });
+    }
+    found.unwrap_or_else(|| byte_at_display(line, start))
 }
 
 pub(super) fn visible_source_columns(viewport: Viewport) -> (usize, usize) {
@@ -146,7 +155,7 @@ pub(super) fn find_character(
     };
     // Vim's `;`/`,` repetition for `t`/`T` skips the adjacent occurrence that
     // would otherwise leave the cursor in place and repeats the useful search.
-    let skip_adjacent = repetition == Repetition::Repeated && till;
+    let skip_adjacent = repetition == Repetition::Repeated && till && count == 1;
     let found = if forward {
         line.char_indices()
             .filter(|(byte, character)| *byte > column && *character == target)

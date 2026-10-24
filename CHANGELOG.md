@@ -8,9 +8,15 @@ All notable changes to ChronoGit are documented here.
 
 - `vim-navigation`'s `EditableBuffer::resize` updates pane geometry while
   retaining cursor, mode, desired column, and pending Insert escape recognition.
+- A release-mode navigation benchmark for large documents and long lines.
 
 ### Fixed
 
+- Keep word, sentence, and delimiter motion local to the requested scan; avoid
+  repeated whole-document allocation and quadratic screen-column scans.
+- Match Vim for counted till repeats, short-window `H`/`M`/`L`, either character
+  of comment markers, sentence/section boundaries, newline byte offsets, and
+  first-nonblank motion on whitespace-only lines.
 - Recognize overlapping custom Insert escapes, including partially rejected
   prefixes at the editable buffer's byte limit.
 

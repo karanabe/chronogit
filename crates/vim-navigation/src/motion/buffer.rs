@@ -11,7 +11,7 @@ use std::cmp::Ordering;
 use super::Cursor;
 use super::line::{
     byte_at_display, clamp_boundary, first_non_blank, is_diff_change_line, is_pair_character,
-    last_column, next_column, previous_column,
+    last_column, next_column,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,19 +46,10 @@ pub(super) enum ScanDirection {
     Backward,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Token {
-    start: Position,
-    end: Position,
-    empty_line: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum MatchItem {
-    Delimiter(usize),
-    CommentStart(Position),
-    CommentEnd(Position),
-    Preprocessor(PreprocessorDirective),
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SentenceStart {
+    Punctuation,
+    Paragraph,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,10 +153,10 @@ impl<'a> TextBuffer<'a> {
         let mut remaining = one_based.saturating_sub(1);
         for line in 0..self.len() {
             let text = self.line(line);
-            if remaining < text.len() {
+            if remaining <= text.len() {
                 return Position {
                     line,
-                    column: clamp_boundary(text, remaining),
+                    column: clamp_boundary(text, remaining).min(last_column(text)),
                 };
             }
             if line == self.last_line() {
@@ -185,172 +176,178 @@ impl<'a> TextBuffer<'a> {
     pub(super) fn word_motion(
         &self,
         cursor: Position,
-        count: usize,
+        mut count: usize,
         motion: WordMotion,
         style: WordStyle,
     ) -> Position {
-        let tokens = self.tokens(style);
-        if tokens.is_empty() {
-            return cursor;
-        }
-        let forward = matches!(motion, WordMotion::StartForward | WordMotion::EndForward);
-        let mut positions = tokens.iter().filter_map(|token| {
-            let position = match motion {
-                WordMotion::StartForward | WordMotion::StartBackward => token.start,
-                WordMotion::EndForward if token.empty_line => return None,
-                WordMotion::EndForward | WordMotion::EndBackward => token.end,
-            };
-            let ordering = compare(position, cursor);
-            ((forward && ordering.is_gt()) || (!forward && ordering.is_lt())).then_some(position)
-        });
-        if forward {
-            positions.nth(count.saturating_sub(1)).unwrap_or(Position {
-                line: self.last_line(),
-                column: last_column(self.line(self.last_line())),
-            })
+        let direction = if matches!(motion, WordMotion::StartForward | WordMotion::EndForward) {
+            ScanDirection::Forward
         } else {
-            positions
-                .rev()
-                .nth(count.saturating_sub(1))
-                .unwrap_or(Position { line: 0, column: 0 })
-        }
-    }
-
-    fn tokens(&self, style: WordStyle) -> Vec<Token> {
-        let mut tokens = Vec::new();
-        for line_index in 0..self.len() {
-            let line = self.line(line_index);
-            if line.is_empty() {
-                let position = Position {
-                    line: line_index,
-                    column: 0,
-                };
-                tokens.push(Token {
-                    start: position,
-                    end: position,
-                    empty_line: true,
-                });
+            ScanDirection::Backward
+        };
+        // Start inside the current token: its artificial edge at the cursor
+        // is excluded below, while its opposite edge remains a valid e/b target.
+        for line in self.line_indices(cursor.line, direction) {
+            let text = self.line(line);
+            if text.is_empty() && !matches!(motion, WordMotion::EndForward) {
+                let position = Position { line, column: 0 };
+                if position != cursor {
+                    count -= 1;
+                    if count == 0 {
+                        return position;
+                    }
+                }
                 continue;
             }
-            let mut active: Option<(usize, CharacterClass)> = None;
-            for (column, character) in line.char_indices() {
+            let mut chars = line_characters(text, line, cursor, direction).peekable();
+            while let Some((edge, character)) = chars.next() {
                 let class = CharacterClass::of(character, style);
-                match (active, class) {
-                    (Some((start, _)), CharacterClass::Space) => {
-                        tokens.push(Token {
-                            start: Position {
-                                line: line_index,
-                                column: start,
-                            },
-                            end: Position {
-                                line: line_index,
-                                column: previous_column(line, column),
-                            },
-                            empty_line: false,
-                        });
-                        active = None;
-                    }
-                    (Some((start, previous)), current) if previous != current => {
-                        tokens.push(Token {
-                            start: Position {
-                                line: line_index,
-                                column: start,
-                            },
-                            end: Position {
-                                line: line_index,
-                                column: previous_column(line, column),
-                            },
-                            empty_line: false,
-                        });
-                        active = Some((column, current));
-                    }
-                    (None, current) if current != CharacterClass::Space => {
-                        active = Some((column, current));
-                    }
-                    _ => {}
-                }
-            }
-            if let Some((start, _)) = active {
-                tokens.push(Token {
-                    start: Position {
-                        line: line_index,
-                        column: start,
-                    },
-                    end: Position {
-                        line: line_index,
-                        column: last_column(line),
-                    },
-                    empty_line: false,
-                });
-            }
-        }
-        tokens
-    }
-
-    fn sentence_starts(&self) -> Vec<Position> {
-        let mut starts = Vec::new();
-        if let Some(first) = self.next_non_blank(Position { line: 0, column: 0 }) {
-            starts.push(first);
-        }
-        for line_index in 0..self.len() {
-            let line = self.line(line_index);
-            let characters = line.char_indices().collect::<Vec<_>>();
-            for (index, (_, character)) in characters.iter().copied().enumerate() {
-                if !matches!(character, '.' | '!' | '?') {
+                if class == CharacterClass::Space {
                     continue;
                 }
-                let mut next = index + 1;
-                while characters
-                    .get(next)
-                    .is_some_and(|(_, value)| matches!(value, ')' | ']' | '"' | '\''))
+                let mut opposite = edge;
+                while chars
+                    .peek()
+                    .is_some_and(|(_, c)| CharacterClass::of(*c, style) == class)
                 {
-                    next += 1;
+                    if let Some((column, _)) = chars.next() {
+                        opposite = column;
+                    }
                 }
-                let boundary = characters
-                    .get(next)
-                    .is_none_or(|(_, value)| value.is_whitespace());
-                if !boundary {
-                    continue;
-                }
-                let after = Position {
-                    line: line_index,
-                    column: characters
-                        .get(next)
-                        .map_or(line.len(), |(column, _)| *column),
-                };
-                if let Some(start) = self.next_non_blank(after)
-                    && starts.last() != Some(&start)
-                {
-                    starts.push(start);
-                }
-            }
-            if line.is_empty() {
-                let empty = Position {
-                    line: line_index,
-                    column: 0,
-                };
-                if starts.last() != Some(&empty) {
-                    starts.push(empty);
+                let column =
+                    if matches!(motion, WordMotion::StartForward | WordMotion::StartBackward) {
+                        edge.min(opposite)
+                    } else {
+                        edge.max(opposite)
+                    };
+                let position = Position { line, column };
+                if position != cursor {
+                    count -= 1;
+                    if count == 0 {
+                        return position;
+                    }
                 }
             }
         }
-        starts.sort_by(|left, right| compare(*left, *right));
-        starts
+        if direction == ScanDirection::Forward {
+            Position {
+                line: self.last_line(),
+                column: last_column(self.line(self.last_line())),
+            }
+        } else {
+            Position { line: 0, column: 0 }
+        }
     }
 
     pub(super) fn sentence_forward(&self, cursor: Position) -> Position {
-        self.sentence_starts()
-            .into_iter()
-            .find(|position| compare(*position, cursor) == Ordering::Greater)
-            .unwrap_or(cursor)
+        // An empty-line run is one stop, followed by the next paragraph's text.
+        if self.line(cursor.line).is_empty() {
+            for line in cursor.line.saturating_add(1)..self.len() {
+                if !self.line(line).is_empty() {
+                    return self.skip_sentence_blanks(Position { line, column: 0 });
+                }
+            }
+        } else {
+            for line in cursor.line..self.len() {
+                let text = self.line(line);
+                if text.is_empty() {
+                    return Position { line, column: 0 };
+                }
+                for (column, _) in line_characters(text, line, cursor, ScanDirection::Forward) {
+                    let candidate = Position { line, column };
+                    let boundary = self.sentence_start(candidate);
+                    // Leading indentation in the current paragraph belongs to
+                    // its first sentence; `)` proceeds to the following one.
+                    if candidate != cursor
+                        && boundary.is_some()
+                        && !(line == cursor.line && boundary == Some(SentenceStart::Paragraph))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        Position {
+            line: self.last_line(),
+            column: last_column(self.line(self.last_line())),
+        }
     }
 
     pub(super) fn sentence_backward(&self, cursor: Position) -> Position {
-        self.sentence_starts()
-            .into_iter()
-            .rev()
-            .find(|position| compare(*position, cursor) == Ordering::Less)
-            .unwrap_or(cursor)
+        let mut skipping_empty = self.line(cursor.line).is_empty();
+        for line in (0..=cursor.line).rev() {
+            let text = self.line(line);
+            if text.is_empty() {
+                if !skipping_empty {
+                    return Position { line, column: 0 };
+                }
+                continue;
+            }
+            skipping_empty = false;
+            for (column, _) in line_characters(text, line, cursor, ScanDirection::Backward) {
+                let candidate = Position { line, column };
+                if candidate != cursor && self.sentence_start(candidate).is_some() {
+                    return candidate;
+                }
+            }
+        }
+        Position { line: 0, column: 0 }
+    }
+
+    fn skip_sentence_blanks(&self, cursor: Position) -> Position {
+        for line in cursor.line..self.len() {
+            let text = self.line(line);
+            if text.is_empty() {
+                return Position { line, column: 0 };
+            }
+            if let Some((column, _)) = text.char_indices().find(|(_, c)| !c.is_whitespace()) {
+                return Position { line, column };
+            }
+        }
+        Position {
+            line: self.last_line(),
+            column: last_column(self.line(self.last_line())),
+        }
+    }
+
+    fn sentence_start(&self, position: Position) -> Option<SentenceStart> {
+        let text = self.line(position.line);
+        if text[position.column..].starts_with(char::is_whitespace) {
+            return None;
+        }
+        // Only the first nonblank after whitespace can start a sentence. Walk
+        // the preceding whitespace/closing punctuation, never the whole prefix.
+        let mut before = text[..position.column].chars().rev();
+        if position.column > 0 && !before.next().is_some_and(char::is_whitespace) {
+            return None;
+        }
+        let mut closing = false;
+        for line in (0..=position.line).rev() {
+            let prefix = if line == position.line {
+                &text[..position.column]
+            } else {
+                self.line(line)
+            };
+            if line < position.line && prefix.is_empty() {
+                return Some(SentenceStart::Paragraph);
+            }
+            for c in prefix.chars().rev() {
+                if !closing && c.is_whitespace() {
+                    continue;
+                }
+                if matches!(c, ')' | ']' | '\"' | '\'') {
+                    closing = true;
+                    continue;
+                }
+                return matches!(c, '.' | '!' | '?').then_some(SentenceStart::Punctuation);
+            }
+            // A closing delimiter cannot be separated from its punctuation by
+            // a line break. Whitespace alone may span ordinary logical lines.
+            if closing {
+                return None;
+            }
+        }
+        None
     }
 
     pub(super) fn paragraph_forward(&self, cursor: Position) -> Position {
@@ -411,7 +408,15 @@ impl<'a> TextBuffer<'a> {
                 .rev()
                 .find(|line| self.line(*line).starts_with(target))
         };
-        found.map_or(cursor, |line| Position { line, column: 0 })
+        let line = found.unwrap_or(if direction == ScanDirection::Forward {
+            self.last_line()
+        } else {
+            0
+        });
+        Position {
+            line,
+            column: first_non_blank(self.line(line)),
+        }
     }
 
     pub(super) fn matching_pair(
@@ -419,68 +424,73 @@ impl<'a> TextBuffer<'a> {
         cursor: Position,
         direction: ScanDirection,
     ) -> Option<Position> {
-        let chars = self.characters();
-        let in_direction = |position: Position| {
-            position.line == cursor.line
-                && if direction == ScanDirection::Backward {
-                    position.column <= cursor.column
-                } else {
-                    position.column >= cursor.column
-                }
-        };
-        let mut candidates = chars
-            .iter()
-            .enumerate()
-            .filter(|(_, (position, character))| {
-                in_direction(*position) && is_pair_character(*character)
-            })
-            .map(|(index, (position, _))| (*position, MatchItem::Delimiter(index)))
-            .collect::<Vec<_>>();
-        for (needle, start) in [("/*", true), ("*/", false)] {
-            candidates.extend(
-                self.line(cursor.line)
-                    .match_indices(needle)
-                    .map(|(column, _)| Position {
-                        line: cursor.line,
-                        column,
-                    })
-                    .filter(|position| in_direction(*position))
-                    .map(|position| {
-                        (
-                            position,
-                            if start {
-                                MatchItem::CommentStart(position)
-                            } else {
-                                MatchItem::CommentEnd(position)
-                            },
-                        )
-                    }),
+        let text = self.line(cursor.line);
+        let directive = preprocessor_directive(text);
+        if direction == ScanDirection::Backward {
+            // Preserve the library's g% extension: select the nearest previous
+            // delimiter, comment marker, or directive on this line.
+            let (column, _) =
+                line_characters(text, cursor.line, cursor, direction).find(|(column, c)| {
+                    is_pair_character(*c)
+                        || text[*column..].starts_with("/*")
+                        || text[*column..].starts_with("*/")
+                        || directive.is_some_and(|(at, _)| at == *column)
+                })?;
+            return self.matching_pair(
+                Position {
+                    line: cursor.line,
+                    column,
+                },
+                ScanDirection::Forward,
             );
         }
-        if let Some((column, directive)) = preprocessor_directive(self.line(cursor.line)) {
-            let position = Position {
+        if let Some((column, kind)) = directive
+            && cursor.column <= column
+        {
+            return self.preprocessor_match(cursor.line, kind);
+        }
+        // Either character of /* or */ selects that marker. Comments elsewhere
+        // on the line are not implicit targets of the forward delimiter scan.
+        for column in [cursor.column, cursor.column.saturating_sub(1)] {
+            let tail = text.get(column..).unwrap_or("");
+            let origin = Position {
                 line: cursor.line,
                 column,
             };
-            if in_direction(position) {
-                candidates.push((position, MatchItem::Preprocessor(directive)));
+            if tail.starts_with("/*") {
+                return self.comment_match(origin, ScanDirection::Forward);
+            }
+            if tail.starts_with("*/") {
+                return self.comment_match(origin, ScanDirection::Backward);
             }
         }
-        let (_, item) = if direction == ScanDirection::Backward {
-            candidates
-                .into_iter()
-                .max_by(|(left, _), (right, _)| compare(*left, *right))
+        let found = line_characters(text, cursor.line, cursor, direction)
+            .find(|(_, c)| is_pair_character(*c));
+        if let Some((column, character)) = found {
+            let start = Position {
+                line: cursor.line,
+                column,
+            };
+            let (target, delta) = pair_for(character)?;
+            let direction = if delta > 0 {
+                ScanDirection::Forward
+            } else {
+                ScanDirection::Backward
+            };
+            let mut depth = 0usize;
+            for (position, c) in self.characters(start, direction).skip(1) {
+                if c == character {
+                    depth = depth.saturating_add(1);
+                } else if c == target {
+                    if depth == 0 {
+                        return Some(position);
+                    }
+                    depth -= 1;
+                }
+            }
+            None
         } else {
-            candidates
-                .into_iter()
-                .min_by(|(left, _), (right, _)| compare(*left, *right))
-        }?;
-
-        match item {
-            MatchItem::Delimiter(start) => matching_delimiter(chars, start),
-            MatchItem::CommentStart(origin) => self.comment_match(origin, ScanDirection::Forward),
-            MatchItem::CommentEnd(origin) => self.comment_match(origin, ScanDirection::Backward),
-            MatchItem::Preprocessor(directive) => self.preprocessor_match(cursor.line, directive),
+            directive.and_then(|(_, kind)| self.preprocessor_match(cursor.line, kind))
         }
     }
 
@@ -490,23 +500,30 @@ impl<'a> TextBuffer<'a> {
         } else {
             "/*"
         };
-        let mut candidates = (0..self.len()).flat_map(|line| {
-            self.line(line)
-                .match_indices(needle)
-                .map(move |(column, _)| Position { line, column })
-        });
-        if direction == ScanDirection::Forward {
-            candidates
-                .find(|position| compare(*position, origin) == Ordering::Greater)
-                .map(|mut position| {
-                    position.column = position.column.saturating_add(1);
-                    position
-                })
-        } else {
-            candidates
-                .filter(|position| compare(*position, origin) == Ordering::Less)
-                .last()
+        for line in self.line_indices(origin.line, direction) {
+            let text = self.line(line);
+            let column = if direction == ScanDirection::Forward {
+                let start = if line == origin.line {
+                    origin.column.saturating_add(1)
+                } else {
+                    0
+                };
+                text.get(start..)
+                    .and_then(|tail| tail.find(needle))
+                    .map(|column| start + column + 1)
+            } else {
+                let end = if line == origin.line {
+                    origin.column
+                } else {
+                    text.len()
+                };
+                text[..end].rfind(needle)
+            };
+            if let Some(column) = column {
+                return Some(Position { line, column });
+            }
         }
+        None
     }
 
     fn preprocessor_match(
@@ -561,10 +578,8 @@ impl<'a> TextBuffer<'a> {
         };
         let mut depth = 0usize;
         for (position, character) in self
-            .characters()
-            .into_iter()
-            .filter(|(position, _)| compare(*position, cursor) == Ordering::Less)
-            .rev()
+            .characters(cursor, ScanDirection::Backward)
+            .filter(|(at, _)| *at != cursor)
         {
             if character == close {
                 depth = depth.saturating_add(1);
@@ -587,9 +602,8 @@ impl<'a> TextBuffer<'a> {
         };
         let mut depth = 0usize;
         for (position, character) in self
-            .characters()
-            .into_iter()
-            .filter(|(position, _)| compare(*position, cursor) == Ordering::Greater)
+            .characters(cursor, ScanDirection::Forward)
+            .filter(|(at, _)| *at != cursor)
         {
             if character == open {
                 depth = depth.saturating_add(1);
@@ -609,23 +623,10 @@ impl<'a> TextBuffer<'a> {
         direction: ScanDirection,
         target: char,
     ) -> Position {
-        let chars = self.characters();
-        if direction == ScanDirection::Forward {
-            chars
-                .into_iter()
-                .find(|(position, character)| {
-                    compare(*position, cursor) == Ordering::Greater && *character == target
-                })
-                .map_or(cursor, |(position, _)| position)
-        } else {
-            chars
-                .into_iter()
-                .rev()
-                .find(|(position, character)| {
-                    compare(*position, cursor) == Ordering::Less && *character == target
-                })
-                .map_or(cursor, |(position, _)| position)
-        }
+        self.characters(cursor, direction)
+            .filter(|(at, _)| *at != cursor)
+            .find(|(_, character)| *character == target)
+            .map_or(cursor, |(position, _)| position)
     }
 
     pub(super) fn preprocessor(&self, cursor: Position, direction: ScanDirection) -> Position {
@@ -712,35 +713,31 @@ impl<'a> TextBuffer<'a> {
         found.map_or(cursor, |line| Position { line, column: 0 })
     }
 
-    fn characters(&self) -> Vec<(Position, char)> {
-        self.lines
-            .iter()
-            .enumerate()
-            .flat_map(|(line, text)| {
-                text.char_indices()
-                    .map(move |(column, character)| (Position { line, column }, character))
-            })
-            .collect()
+    fn line_indices(&self, start: usize, direction: ScanDirection) -> impl Iterator<Item = usize> {
+        let length = if direction == ScanDirection::Forward {
+            self.len() - start
+        } else {
+            start + 1
+        };
+        (0..length).map(move |offset| {
+            if direction == ScanDirection::Forward {
+                start + offset
+            } else {
+                start - offset
+            }
+        })
     }
 
-    fn next_non_blank(&self, after: Position) -> Option<Position> {
-        for line_index in after.line..self.len() {
-            let line = self.line(line_index);
-            let start = if line_index == after.line {
-                after.column.min(line.len())
-            } else {
-                0
-            };
-            for (column, character) in line.char_indices() {
-                if column >= start && !character.is_whitespace() {
-                    return Some(Position {
-                        line: line_index,
-                        column,
-                    });
-                }
-            }
-        }
-        None
+    fn characters(
+        &self,
+        cursor: Position,
+        direction: ScanDirection,
+    ) -> impl Iterator<Item = (Position, char)> {
+        self.line_indices(cursor.line, direction)
+            .flat_map(move |line| {
+                line_characters(self.line(line), line, cursor, direction)
+                    .map(move |(column, character)| (Position { line, column }, character))
+            })
     }
 }
 
@@ -770,34 +767,37 @@ fn compare(left: Position, right: Position) -> Ordering {
     (left.line, left.column).cmp(&(right.line, right.column))
 }
 
-fn matching_delimiter(chars: Vec<(Position, char)>, start: usize) -> Option<Position> {
-    let (_, character) = chars[start];
-    let (target, direction) = pair_for(character)?;
-    let mut depth = 0usize;
-    if direction > 0 {
-        for (position, current) in chars.into_iter().skip(start + 1) {
-            if current == character {
-                depth = depth.saturating_add(1);
-            } else if current == target {
-                if depth == 0 {
-                    return Some(position);
-                }
-                depth = depth.saturating_sub(1);
-            }
-        }
+// Trim only the origin line, then consume scalars in the requested direction.
+// This keeps local motions independent of the size of the rest of the snapshot.
+fn line_characters(
+    text: &str,
+    line: usize,
+    cursor: Position,
+    direction: ScanDirection,
+) -> impl Iterator<Item = (usize, char)> {
+    let start = if line == cursor.line && direction == ScanDirection::Forward {
+        cursor.column
     } else {
-        for (position, current) in chars.into_iter().take(start).rev() {
-            if current == character {
-                depth = depth.saturating_add(1);
-            } else if current == target {
-                if depth == 0 {
-                    return Some(position);
-                }
-                depth = depth.saturating_sub(1);
-            }
-        }
-    }
-    None
+        0
+    };
+    let end = if line == cursor.line && direction == ScanDirection::Backward {
+        cursor.column
+            + text[cursor.column..]
+                .chars()
+                .next()
+                .map_or(0, char::len_utf8)
+    } else {
+        text.len()
+    };
+    let mut chars = text[start..end].char_indices();
+    std::iter::from_fn(move || {
+        let next = if direction == ScanDirection::Forward {
+            chars.next()
+        } else {
+            chars.next_back()
+        };
+        next.map(|(column, c)| (column + start, c))
+    })
 }
 
 fn preprocessor_directive(line: &str) -> Option<(usize, PreprocessorDirective)> {
