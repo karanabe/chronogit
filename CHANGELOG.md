@@ -8,7 +8,8 @@ All notable changes to ChronoGit are documented here.
 
 - `vim-navigation`'s `EditableBuffer::resize` updates pane geometry while
   retaining cursor, mode, desired column, and pending Insert escape recognition.
-- A release-mode navigation benchmark for large documents and long lines.
+- A pinned Vim CI comparison with 112 direct/sequence cases and a release-mode
+  navigation benchmark for large documents and long lines.
 
 ### Fixed
 

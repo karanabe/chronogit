@@ -166,7 +166,7 @@ for that integration boundary.
 
 [`COMPATIBILITY.md`](https://github.com/karanabe/chronogit/blob/master/crates/vim-navigation/COMPATIBILITY.md) records the fixed Vim reference and
 comparison conditions, supported command inventory, executable
-85-case Vim oracle, stateful adapter evidence, and explicit exclusions. A
+112-case Vim oracle, stateful adapter evidence, and explicit exclusions. A
 successful Rust build alone is not treated as Vim-compatibility evidence.
 
 ### License

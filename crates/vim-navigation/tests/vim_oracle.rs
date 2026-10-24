@@ -13,7 +13,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use vim_navigation::{CountSource, Cursor, Motion, MotionKind, Viewport, apply};
+use vim_navigation::{
+    CountSource, Cursor, Motion, MotionKind, MotionResolution, MotionState, Viewport, apply,
+};
 
 const HEIGHT: usize = 23;
 const WIDTH: usize = 80;
@@ -67,6 +69,13 @@ const FIXTURE: &str = concat!(
 );
 
 #[derive(Clone, Copy)]
+enum Input {
+    Digit(char),
+    Motion(MotionKind),
+    Target(char),
+}
+
+#[derive(Clone, Copy)]
 struct Case {
     name: &'static str,
     fixture: &'static str,
@@ -75,6 +84,7 @@ struct Case {
     top: usize,
     left: usize,
     motion: Motion,
+    inputs: &'static [Input],
     options: &'static str,
     compare_viewport: bool,
 }
@@ -89,9 +99,15 @@ impl Case {
             top: 0,
             left: 0,
             motion,
+            inputs: &[],
             options: "",
             compare_viewport: false,
         }
+    }
+
+    const fn inputs(mut self, inputs: &'static [Input]) -> Self {
+        self.inputs = inputs;
+        self
     }
 
     const fn view(mut self, top: usize, left: usize) -> Self {
@@ -651,6 +667,230 @@ fn vim_9_1_1244_cursor_and_viewport_results_match() {
             Motion::new(MotionKind::CursorToWindowRight),
         )
         .view(19, 20),
+        Case::new(
+            "newline byte offset",
+            "4go",
+            Cursor::new(0, 0),
+            counted(MotionKind::ByteOffset, 4),
+        )
+        .fixture("abc\ndef"),
+        Case::new(
+            "empty line byte offset",
+            "5go",
+            Cursor::new(0, 0),
+            counted(MotionKind::ByteOffset, 5),
+        )
+        .fixture("abc\n\ndef"),
+        Case::new(
+            "wide newline byte offset",
+            "5go",
+            Cursor::new(0, 0),
+            counted(MotionKind::ByteOffset, 5),
+        )
+        .fixture("界x\nyz"),
+        Case::new(
+            "short window middle",
+            "M",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::WindowMiddle),
+        )
+        .fixture("a\nb\nc\nd\ne"),
+        Case::new(
+            "short counted window bottom",
+            "3L",
+            Cursor::new(0, 0),
+            counted(MotionKind::WindowBottom, 3),
+        )
+        .fixture("a\nb\nc\nd\ne"),
+        Case::new(
+            "window top excessive count",
+            "30H",
+            Cursor::new(0, 0),
+            counted(MotionKind::WindowTop, 30),
+        ),
+        Case::new(
+            "blank first nonblank",
+            "^",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::FirstNonBlank),
+        )
+        .fixture("   "),
+        Case::new(
+            "sentence EOF",
+            ")",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::SentenceForward),
+        )
+        .fixture("abc"),
+        Case::new(
+            "sentence buffer beginning",
+            "(",
+            Cursor::new(0, 4),
+            Motion::new(MotionKind::SentenceBackward),
+        )
+        .fixture("  abc"),
+        Case::new(
+            "sentence from blank run",
+            ")",
+            Cursor::new(1, 0),
+            Motion::new(MotionKind::SentenceForward),
+        )
+        .fixture("alpha\n\n\nbeta gamma"),
+        Case::new(
+            "sentence backwards from blank run",
+            "(",
+            Cursor::new(2, 0),
+            Motion::new(MotionKind::SentenceBackward),
+        )
+        .fixture("alpha\n\n\nbeta gamma"),
+        Case::new(
+            "sentence paragraph start",
+            "(",
+            Cursor::new(2, 5),
+            Motion::new(MotionKind::SentenceBackward),
+        )
+        .fixture("alpha\n\n beta gamma"),
+        Case::new(
+            "section forward missing",
+            "]]",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::SectionStartForward),
+        )
+        .fixture("  abc\n  def"),
+        Case::new(
+            "section backward missing",
+            "[[",
+            Cursor::new(1, 2),
+            Motion::new(MotionKind::SectionStartBackward),
+        )
+        .fixture("  abc\n  def"),
+        Case::new(
+            "section end forward missing",
+            "][",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::SectionEndForward),
+        )
+        .fixture("abc\ndef"),
+        Case::new(
+            "section end backward missing",
+            "[]",
+            Cursor::new(1, 2),
+            Motion::new(MotionKind::SectionEndBackward),
+        )
+        .fixture("abc\ndef"),
+        Case::new(
+            "comment opening star",
+            "%",
+            Cursor::new(0, 1),
+            Motion::new(MotionKind::MatchingPair),
+        )
+        .fixture("/* c */"),
+        Case::new(
+            "comment closing slash",
+            "%",
+            Cursor::new(0, 6),
+            Motion::new(MotionKind::MatchingPair),
+        )
+        .fixture("/* c */"),
+        Case::new(
+            "comment interior is not marker",
+            "%",
+            Cursor::new(0, 3),
+            Motion::new(MotionKind::MatchingPair),
+        )
+        .fixture("/* c */"),
+        Case::new(
+            "preprocessor after hash",
+            "%",
+            Cursor::new(0, 4),
+            Motion::new(MotionKind::MatchingPair),
+        )
+        .fixture("#if A\nx\n#else\ny\n#endif"),
+        Case::new(
+            "counted forward till repeat",
+            "tx2;",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::Left),
+        )
+        .fixture("axbx cxdx")
+        .inputs(&[
+            Input::Motion(MotionKind::TillForward),
+            Input::Target('x'),
+            Input::Digit('2'),
+            Input::Motion(MotionKind::RepeatCharacterSearch),
+        ]),
+        Case::new(
+            "counted backward till repeat",
+            "Tx2;",
+            Cursor::new(0, 7),
+            Motion::new(MotionKind::Left),
+        )
+        .fixture("axbx cxdx")
+        .inputs(&[
+            Input::Motion(MotionKind::TillBackward),
+            Input::Target('x'),
+            Input::Digit('2'),
+            Input::Motion(MotionKind::RepeatCharacterSearch),
+        ]),
+        Case::new(
+            "counted reversed forward till",
+            "tx3;2,",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::Left),
+        )
+        .fixture("axbx cxdx")
+        .inputs(&[
+            Input::Motion(MotionKind::TillForward),
+            Input::Target('x'),
+            Input::Digit('3'),
+            Input::Motion(MotionKind::RepeatCharacterSearch),
+            Input::Digit('2'),
+            Input::Motion(MotionKind::ReverseCharacterSearch),
+        ]),
+        Case::new(
+            "counted reversed backward till",
+            "Tx3;2,",
+            Cursor::new(0, 7),
+            Motion::new(MotionKind::Left),
+        )
+        .fixture("axbx cxdx")
+        .inputs(&[
+            Input::Motion(MotionKind::TillBackward),
+            Input::Target('x'),
+            Input::Digit('3'),
+            Input::Motion(MotionKind::RepeatCharacterSearch),
+            Input::Digit('2'),
+            Input::Motion(MotionKind::ReverseCharacterSearch),
+        ]),
+        Case::new(
+            "comment round trip",
+            "%%",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::Left),
+        )
+        .fixture("/* c */")
+        .inputs(&[
+            Input::Motion(MotionKind::MatchingPair),
+            Input::Motion(MotionKind::MatchingPair),
+        ]),
+        Case::new(
+            "sentence paragraph sequence",
+            ")(",
+            Cursor::new(0, 0),
+            Motion::new(MotionKind::Left),
+        )
+        .fixture("alpha\n\n\nbeta gamma")
+        .inputs(&[
+            Input::Motion(MotionKind::SentenceForward),
+            Input::Motion(MotionKind::SentenceBackward),
+        ]),
+        Case::new(
+            "sentence from paragraph indentation",
+            ")",
+            Cursor::new(3, 0),
+            Motion::new(MotionKind::SentenceForward),
+        )
+        .fixture("One. Two.\n\n\n  Three. Four."),
     ];
 
     let selected = env::var("VIM_ORACLE_CASE").ok();
@@ -668,7 +908,7 @@ fn vim_9_1_1244_cursor_and_viewport_results_match() {
     assert!(compared > 0, "VIM_ORACLE_CASE did not match an oracle case");
     if selected.is_none() {
         assert_eq!(
-            compared, 85,
+            compared, 112,
             "the complete Vim oracle inventory changed; update the compatibility evidence deliberately"
         );
     }
@@ -738,7 +978,35 @@ fn compare_case(vim: &OsStr, case: Case) {
 
     let lines = case.fixture.lines().collect::<Vec<_>>();
     let mut viewport = Viewport::new(case.top, case.left, HEIGHT, WIDTH, 0);
-    let cursor = apply(&lines, case.cursor, &mut viewport, case.motion);
+    let mut cursor = case.cursor;
+    if case.inputs.is_empty() {
+        cursor = apply(&lines, cursor, &mut viewport, case.motion);
+    } else {
+        let mut state = MotionState::new();
+        for input in case.inputs {
+            let motion = match *input {
+                Input::Digit(digit) => {
+                    assert!(state.push_count_digit(digit));
+                    None
+                }
+                Input::Target(target) => Some(
+                    state
+                        .accept_target(target)
+                        .unwrap_or_else(|| panic!("{}: missing target request", case.name)),
+                ),
+                Input::Motion(kind) => match state.finish(Motion::new(kind)) {
+                    MotionResolution::Ready(motion) => Some(motion),
+                    MotionResolution::AwaitingTarget => None,
+                    MotionResolution::Unavailable => {
+                        panic!("{}: missing character search", case.name)
+                    }
+                },
+            };
+            if let Some(motion) = motion {
+                cursor = apply(&lines, cursor, &mut viewport, motion);
+            }
+        }
+    }
     assert_eq!(
         (cursor.line(), cursor.byte_column()),
         (actual[0], actual[1]),

@@ -31,6 +31,24 @@ jobs:
       # Publish any new vim-navigation dependency version before this gate can pass.
       - run: cargo package -p chronogit --locked
 
+  vim-compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: actions/checkout@v4
+        with:
+          repository: vim/vim
+          ref: 35cb38d34b69e4263f0eb9f78a676a5fb6d11250
+          path: .vim-oracle
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libncurses-dev
+      - run: ./configure --with-features=normal --enable-gui=no --without-x --disable-nls && make -j2
+        working-directory: .vim-oracle
+      - run: cargo test -p vim-navigation --test vim_oracle -- --ignored
+        env:
+          VIM_ORACLE: ${{ github.workspace }}/.vim-oracle/src/vim
+
   macos:
     runs-on: macos-latest
     steps:

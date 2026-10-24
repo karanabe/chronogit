@@ -23,8 +23,9 @@ evidence.
 - Fixture: the checked-in `FIXTURE` in `tests/vim_oracle.rs`, containing empty
   lines, punctuation, sentences, paragraphs, sections, nested delimiters,
   methods, preprocessor branches, comments, diff-like blocks, a tab, Unicode,
-  and a 120-column line. Two additional cases use a short sentence fixture with
-  multiple closing punctuation characters.
+  and a 120-column line. Additional short fixtures cover closing punctuation, empty-line
+  runs, whitespace-only lines, newline byte offsets, short windows, comment
+  markers, and sequences resolved through `MotionState`.
 
 The executable oracle is intentionally not a default test dependency. To run
 the exact comparison, build the reference Vim tag with normal features and
@@ -51,7 +52,7 @@ callers own their key bindings. See the implementation limits below.
 | --- | --- | --- | --- |
 | Character and screen column | `h`, Left, `l`, Right, Backspace/Ctrl-H and Space with `whichwrap`, `0`, Home, `^`, `$`, End, `g_`, `g0`, `g^`, `gm`, `gM`, `g$`, `g<End>`, <code>\|</code>, `go` | executable Vim oracle and unit boundary tests | Exercised under the stated limits |
 | Logical/display line and file | `k`, Up, Ctrl-P, `j`, Down, Ctrl-J/Ctrl-N, `gk`/`gj`, `-`, `+`/Enter, `_`, `gg`/Ctrl-Home, `G`, Ctrl-End, `{count}%`, `H`, `M`, `L` | executable Vim oracle; `MotionState` verifies counted `G` and `%` reinterpretation | Exercised under the stated limits |
-| Word and character search | `w`, `W`, `e`, `E`, `b`, `B`, `ge`, `gE`, `f`, `F`, `t`, `T`, `;`, `,` | executable Vim oracle for direct motions; `MotionState` and ChronoGit key-adapter tests for target/repeat state | Exercised under the stated limits |
+| Word and character search | `w`, `W`, `e`, `E`, `b`, `B`, `ge`, `gE`, `f`, `F`, `t`, `T`, `;`, `,` | executable Vim oracle for direct motions and counted `MotionState` repeat sequences; ChronoGit key-adapter tests | Exercised under the stated limits |
 | Sentence, paragraph, and section | `(`, `)`, `{`, `}`, `[[`, `]]`, `[]`, `][` | executable Vim oracle and empty-line/count unit tests | Exercised under the stated limits |
 | Built-in structural | `%`, `[(`, `[{`, `])`, `]}`, `[m`, `[M`, `]m`, `]M`, `[#`, `]#`, `[*`/`[/`, `]*`/`]/` | executable Vim oracle for delimiter, method, preprocessor, and comment forms; nested unit tests | Exercised under the stated limits |
 | Search-derived | `/`, `?`, `n`, `N`, `*`, `#`, `g*`, `g#` | `MotionKind` signals plus ChronoGit's retained smart-case/wraparound search-state tests | Exercised through ChronoGit adapter |
@@ -65,7 +66,14 @@ adapter (default `scrolloff=2`). The oracle below continues to verify the reusab
 crate with `scrolloff=0`; it does not claim full Vim equivalence for that
 application-level context policy.
 
-The executable suite currently compares 85 direct cursor/viewport cases.
+The executable suite compares 106 direct cursor/viewport cases and six command
+sequences, for 112 cases total. Sequence cases feed counts, find/till targets,
+and repeat commands through `MotionState`, then apply each resolved motion.
+Boundary cases include short-window `M`/counted `H`/`L`, `go` on a newline,
+blank-only `^`, sentence/section fallback at document boundaries, paragraph
+indentation, and either character of a comment marker. The CI
+`vim-compatibility` job builds the pinned reference and explicitly runs this
+otherwise ignored suite.
 The ordinary crate and ChronoGit suites also exercise stateful/contextual rows.
 Caller-adapter evidence describes ChronoGit's integration, not functionality
 automatically supplied to another user of this library.
@@ -77,7 +85,7 @@ remain the default non-wrapping right movements, and a custom map can bind
 `cursor_right_wrap` to a non-conflicting key such as backslash. Search prompts
 treat Space as query text. This is an adapter choice, not a reduction of the
 library vocabulary: `MotionKind::RightWrap`, its `whichwrap=s` comparison, and
-all 85 oracle cases remain present.
+all 112 oracle cases remain present.
 
 ## Explicit boundaries
 
