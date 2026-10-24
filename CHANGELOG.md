@@ -4,6 +4,10 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+## 0.8.1
+
+This release pairs ChronoGit 0.8.1 with `vim-navigation` 0.2.1.
+
 ### Added
 
 - `vim-navigation`'s `EditableBuffer::resize` updates pane geometry while

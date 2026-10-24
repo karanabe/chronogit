@@ -19,7 +19,7 @@ Requires Rust 1.88 or newer. For a published release, add:
 
 ```toml
 [dependencies]
-vim-navigation = "0.2.0"
+vim-navigation = "0.2.1"
 ```
 
 When upgrading from `0.1.0`, replace the boolean count-origin argument to
