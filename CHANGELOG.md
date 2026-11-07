@@ -4,6 +4,17 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+## 0.9.0
+
+This release pairs ChronoGit 0.9.0 with `vim-navigation` 0.2.1.
+
+### Added
+
+- Toggle soft wrapping with `Space w` in diff, Code, and full-file viewers,
+  including panes and expanded views. Customize the binding with `toggle_wrap`.
+  Wrapping preserves line numbers, highlighting, and logical source coordinates,
+  follows the cursor, and remains enabled across view and branch switches.
+
 ## 0.8.1
 
 This release pairs ChronoGit 0.8.1 with `vim-navigation` 0.2.1.

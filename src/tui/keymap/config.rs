@@ -699,6 +699,7 @@ pub(super) fn default_bindings() -> Vec<Binding> {
         Binding::new(vec![character(' '), character('m')], Action::ToggleMessage),
         Binding::new(vec![character(' '), character('B')], Action::ToggleDetails),
         Binding::new(vec![character(' '), character('t')], Action::ToggleTree),
+        Binding::new(vec![character(' '), character('w')], Action::ToggleWrap),
         Binding::new(
             vec![character(' '), character('s')],
             Action::OpenSymbolContext,

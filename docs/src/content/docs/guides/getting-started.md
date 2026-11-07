@@ -12,7 +12,7 @@ sidebar:
 ChronoGit is a terminal interface for inspecting Git changes, history, and working-tree source code, with optional local-branch switching. This guide installs it with Cargo and opens a repository without changing it.
 
 :::note[Distribution status]
-Version `0.8.1` is prepared in this checkout. Until it is available from crates.io, install from a trusted checkout to use the behavior described below.
+Version `0.9.0` is prepared in this checkout. Until it is available from crates.io, install from a trusted checkout to use the behavior described below.
 :::
 
 ## Requirements
@@ -23,7 +23,7 @@ Version `0.8.1` is prepared in this checkout. Until it is available from crates.
 - An interactive terminal at least 80 columns by 24 rows
 - A non-bare Git repository
 
-Windows, bare repositories, pipes, captured commands, and background sessions are not supported in `0.8.1`.
+Windows, bare repositories, pipes, captured commands, and background sessions are not supported in `0.9.0`.
 
 ## Install from crates.io
 
@@ -45,7 +45,7 @@ Whichever installation method you use, confirm that the binary is available:
 
 ```sh title="Terminal"
 chronogit --version
-# chronogit 0.8.1
+# chronogit 0.9.0
 ```
 
 ## Upgrade from 0.7.0

@@ -11,6 +11,8 @@ sidebar:
 
 ChronoGit uses its built-in bindings when no configuration file exists. To override individual actions, copy the packaged `config/keymap.conf` to `$XDG_CONFIG_HOME/chronogit/keymap.conf` or `~/.config/chronogit/keymap.conf`. Use `chronogit --keymap PATH` to select another file explicitly.
 
+`Space w` toggles soft wrapping for diff, Code, and full-file viewers, including panes and expanded views. Wrapping starts off and is shared across viewers for the current session. Line numbers and highlighting are preserved; Vim motions and search retain logical source-line coordinates. Horizontal offsets are ignored while wrapping is enabled.
+
 ```ini
 [bindings]
 show_graph = x
@@ -91,6 +93,7 @@ normal bindings are resolved.
 | `go_to_definition`, `go_to_implementation` | LSP definition / implementation (`gd` / `gi`) |
 | `go_to_type_definition`, `go_to_declaration` | LSP type definition / declaration (`gy` / `gD`) |
 | `semantic_back`, `semantic_forward` | Older / newer shared Vim/LSP jump location (`Ctrl-o` / `Ctrl-i`; Tab is the terminal-compatible forward alias) |
+| `toggle_wrap` | Toggle line wrapping in diff and source viewers (`Space w`) |
 | `symbol_context`, `open_full_file`, `toggle_full_file_mode` | Document-symbol context, complete source, and annotated-Changes/new-state toggle (`Space s` / `Space v` / `Space d`) |
 | `refresh`, `activate`, `close` | Current view operations |
 | `toggle_message`, `toggle_details`, `toggle_tree`, `toggle_help` | History and help views |

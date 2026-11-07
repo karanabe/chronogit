@@ -23,6 +23,10 @@ use crate::layout::{
 };
 
 pub(crate) fn apply_action(state: &mut AppState, action: Action) -> Vec<GitEffect> {
+    if action == Action::ToggleWrap {
+        state.wrap_lines = !state.wrap_lines;
+        return Vec::new();
+    }
     if action == Action::OpenBranches || state.branch_picker.is_some() {
         return crate::app::branches::apply_action(state, action);
     }
@@ -237,6 +241,7 @@ pub(crate) fn apply_action(state: &mut AppState, action: Action) -> Vec<GitEffec
         | Action::ToggleLspHover
         | Action::OpenSymbolContext
         | Action::OpenFullFile
+        | Action::ToggleWrap
         | Action::ToggleFullFileMode
         | Action::GoToSemanticTarget(_)
         | Action::GoBackFromSemanticTarget

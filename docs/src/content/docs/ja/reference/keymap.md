@@ -11,6 +11,8 @@ sidebar:
 
 設定ファイルがない場合、ChronoGitは組み込みキーを使います。一部のactionを変更するには、同梱の`config/keymap.conf`を`$XDG_CONFIG_HOME/chronogit/keymap.conf`または`~/.config/chronogit/keymap.conf`へコピーします。別のファイルを明示する場合は`chronogit --keymap PATH`を使います。
 
+`Space w`で差分・Code・全文表示の折り返しを切り替えます。ペインと拡大表示の両方が対象です。初期状態はオフで、設定は起動中の各ビューに共通です。行番号とハイライトは維持され、Vim移動と検索は元の論理行を基準に動作します。折り返し中は横スクロール位置を表示に適用しません。
+
 ```ini
 [bindings]
 show_graph = x
@@ -90,6 +92,7 @@ query文字として処理します。
 | `go_to_definition`, `go_to_implementation` | LSPの定義 / 実装（`gd` / `gi`） |
 | `go_to_type_definition`, `go_to_declaration` | LSPの型定義 / 宣言（`gy` / `gD`） |
 | `semantic_back`, `semantic_forward` | 古い / 新しい共有Vim・LSP jump位置へ移動（`Ctrl-o` / `Ctrl-i`。Tabは端末互換alias） |
+| `toggle_wrap` | 差分・コード表示の折り返しを切り替え（`Space w`） |
 | `symbol_context`, `open_full_file`, `toggle_full_file_mode` | document-symbol context、source全文、追加・削除付きChanges/new-state切り替え（`Space s` / `Space v` / `Space d`） |
 | `refresh`, `activate`, `close` | 現在ビューの操作 |
 | `toggle_message`, `toggle_details`, `toggle_tree`, `toggle_help` | 履歴とヘルプ表示 |

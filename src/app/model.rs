@@ -852,6 +852,7 @@ pub struct AppState {
     pub(crate) history_preview: HistoryPreview,
     pub(crate) overlay: Overlay,
     pub(crate) should_quit: bool,
+    pub(crate) wrap_lines: bool,
     pub(crate) branch_picker: Option<crate::app::branches::BranchPicker>,
     pub(crate) changes: LoadState<Vec<WorktreeChange>>,
     pub(crate) change_selection: Selection,
@@ -904,6 +905,7 @@ impl AppState {
             history_preview: HistoryPreview::Message,
             overlay: Overlay::None,
             should_quit: false,
+            wrap_lines: false,
             branch_picker: None,
             changes: LoadState::Idle,
             change_selection: Selection::new(),
@@ -1143,6 +1145,7 @@ impl AppState {
         fresh.next_request = self.next_request;
         fresh.terminal_width = self.terminal_width;
         fresh.scrolloff = self.scrolloff;
+        fresh.wrap_lines = self.wrap_lines;
         fresh.terminal_height = self.terminal_height;
         fresh.lsp_availability = self.lsp_availability;
         fresh.should_quit = self.should_quit;

@@ -562,6 +562,18 @@ fn render_diff_pane(
         lines.len(),
         state.scrolloff,
     );
+    if state.wrap_lines {
+        frame.render_widget(block.title_bottom("[wrap]"), area);
+        render_wrapped_document(
+            frame,
+            content_area,
+            &lines,
+            cursor,
+            usize::from(vertical),
+            DIFF_GUTTER_COLUMNS,
+        );
+        return;
+    }
     let horizontal = state.diff.horizontal.min(u16::MAX as usize) as u16;
     render_diff_line_backgrounds(frame, content_area, &lines, vertical);
     frame.render_widget(block, area);
@@ -593,6 +605,64 @@ fn render_diff_pane(
         frame.render_widget(Paragraph::new(line), gutter);
         frame.render_widget(Paragraph::new(text).scroll((0, horizontal)), content);
     }
+}
+
+/// Expands logical lines without changing source coordinates used by Vim and search.
+fn render_wrapped_document(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    lines: &[Line<'_>],
+    cursor: usize,
+    top: usize,
+    gutter: usize,
+) {
+    if area.width == 0 || area.height == 0 || lines.is_empty() {
+        return;
+    }
+    let cursor = cursor.min(lines.len() - 1);
+    let top = top.min(cursor);
+    let mut rows = Vec::new();
+    let mut cursor_row = 0;
+    for (index, line) in lines.iter().enumerate().skip(top) {
+        let start = rows.len();
+        let (wrapped, selected) = wrapped_rows(line, usize::from(area.width), gutter);
+        if index == cursor {
+            cursor_row = start + selected;
+        }
+        rows.extend(wrapped);
+        if index >= cursor && rows.len() >= cursor_row + usize::from(area.height) {
+            break;
+        }
+    }
+    let scroll = cursor_row.saturating_sub(usize::from(area.height) - 1);
+    for (row, line) in area.rows().zip(rows.into_iter().skip(scroll)) {
+        frame.buffer_mut().set_style(row, line.style);
+        frame.render_widget(Paragraph::new(line), row);
+    }
+}
+
+fn wrapped_rows(line: &Line<'_>, width: usize, gutter: usize) -> (Vec<Line<'static>>, usize) {
+    let width = width.max(1);
+    let indent = if width > gutter + 1 { gutter } else { 0 };
+    let mut rows = Vec::new();
+    let mut spans = Vec::new();
+    let mut column = 0;
+    let mut cursor_row = 0;
+    for grapheme in line.styled_graphemes(Style::default()) {
+        let cells = UnicodeWidthStr::width(grapheme.symbol);
+        if column + cells > width && column > indent {
+            rows.push(Line::from(std::mem::take(&mut spans)).style(line.style));
+            spans.push(Span::raw(" ".repeat(indent)));
+            column = indent;
+        }
+        if grapheme.style.bg == Some(Color::LightCyan) {
+            cursor_row = rows.len();
+        }
+        spans.push(Span::styled(grapheme.symbol.to_owned(), grapheme.style));
+        column += cells;
+    }
+    rows.push(Line::from(spans).style(line.style));
+    (rows, cursor_row)
 }
 
 /// Extends row-level diff backgrounds through cells that contain no text.
@@ -634,6 +704,19 @@ fn render_file_content(frame: &mut Frame<'_>, area: Rect, state: &AppState, titl
         lines.len(),
         state.scrolloff,
     );
+    if state.wrap_lines {
+        let inner = block.inner(area);
+        frame.render_widget(block.title_bottom("[wrap]"), area);
+        render_wrapped_document(
+            frame,
+            inner,
+            &lines,
+            cursor,
+            usize::from(vertical),
+            SOURCE_GUTTER_COLUMNS,
+        );
+        return;
+    }
     let horizontal = state.file_view.horizontal.min(u16::MAX as usize) as u16;
     frame.render_widget(
         Paragraph::new(lines)
@@ -658,6 +741,19 @@ fn render_code_content(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
         LoadState::Ready(document) => code_document_lines(document, state),
     };
     let (vertical, horizontal) = code_scroll(state, area, lines.len());
+    if state.wrap_lines {
+        let inner = block.inner(area);
+        frame.render_widget(block.title_bottom("[wrap]"), area);
+        render_wrapped_document(
+            frame,
+            inner,
+            &lines,
+            state.code_view.cursor.line() as usize,
+            usize::from(vertical),
+            SOURCE_GUTTER_COLUMNS,
+        );
+        return;
+    }
     frame.render_widget(
         Paragraph::new(lines)
             .block(block)
@@ -1201,6 +1297,7 @@ fn render_overlay(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
                 plain("Esc: clear text search, then close/back; q: close now"),
                 plain("m{c} 'c/`c; ['/`[ ]'/`]   Mark jumps and scans"),
                 plain("K; gd/gi/gy/gD   LSP hover and target navigation"),
+                plain("Space w     Toggle line wrapping in diff/source viewers"),
                 plain("Space s/v/d  Symbols / full file / changes-new toggle"),
                 plain("Ctrl-o/i     Older / newer Vim, search, or LSP jump"),
                 plain("r; Space m/B/t  Refresh; message/diff / layout / commit tree"),
@@ -1299,6 +1396,19 @@ fn render_full_file_overlay(frame: &mut Frame<'_>, area: Rect, state: &AppState)
     let cursor = crate::app::full_file_display_line(state, source_cursor);
     let requested = state.full_file.viewport_vertical;
     let vertical = followed_scroll(cursor, requested, visible, lines.len(), state.scrolloff);
+    if state.wrap_lines {
+        frame.render_widget(block.title_bottom("[wrap]"), sections[0]);
+        render_wrapped_document(
+            frame,
+            content_area,
+            &lines,
+            cursor,
+            usize::from(vertical),
+            SOURCE_GUTTER_COLUMNS,
+        );
+        render_search_bar(frame, sections[1], state);
+        return;
+    }
     if state.full_file.mode == FullFileMode::Changes {
         render_diff_line_backgrounds(frame, content_area, &lines, vertical);
     }
@@ -1645,6 +1755,19 @@ fn render_code_content_with_title(
         LoadState::Ready(document) => code_document_lines(document, state),
     };
     let (vertical, horizontal) = code_scroll(state, area, lines.len());
+    if state.wrap_lines {
+        let inner = block.inner(area);
+        frame.render_widget(block.title_bottom("[wrap]"), area);
+        render_wrapped_document(
+            frame,
+            inner,
+            &lines,
+            state.code_view.cursor.line() as usize,
+            usize::from(vertical),
+            SOURCE_GUTTER_COLUMNS,
+        );
+        return;
+    }
     frame.render_widget(
         Paragraph::new(lines)
             .block(block)
@@ -2127,11 +2250,14 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
-    use ratatui::style::Color;
+    use ratatui::style::{Color, Style};
+    use ratatui::text::{Line, Span};
 
     use super::{
-        code_document_lines, diff_line, diff_lines, file_document_lines, render, render_diff_pane,
-        sanitize_inline, sanitize_multiline,
+        ADDED_BACKGROUND, code_document_lines, diff_line, diff_lines, file_document_lines, render,
+        render_code_content, render_code_content_with_title, render_diff_pane, render_file_content,
+        render_full_file_overlay, render_wrapped_document, sanitize_inline, sanitize_multiline,
+        wrapped_rows,
     };
     use crate::app::{
         Action, AppEffect, AppState, AppView, ErrorNotice, Event, FocusedPane, GitEffect,
@@ -2148,6 +2274,91 @@ mod tests {
         let root = RepositoryRoot::new(PathBuf::from("/tmp/repo"))
             .unwrap_or_else(|error| panic!("{error}"));
         AppState::new(root, AppView::Changes)
+    }
+
+    #[test]
+    fn wrapping_preserves_unicode_styles_and_tracks_the_cursor_row() {
+        let cursor_style = Style::default().bg(Color::LightCyan);
+        let line = Line::from(vec![
+            Span::raw("       1 日本e\u{301}abcdef"),
+            Span::styled("Z", cursor_style),
+        ])
+        .style(Style::default().bg(ADDED_BACKGROUND));
+        let (rows, cursor) = wrapped_rows(&line, 14, 8);
+        assert!(rows.len() > 1);
+        assert_eq!(cursor, rows.len() - 1);
+        for row in &rows {
+            assert!(row.width() <= 14);
+            assert_eq!(row.style.bg, Some(ADDED_BACKGROUND));
+        }
+        assert!(
+            rows.iter()
+                .any(|row| row.spans.iter().any(|span| span.content == "e\u{301}"))
+        );
+        assert_eq!(
+            rows[cursor].spans.last().map(|span| span.style.bg),
+            Some(Some(Color::LightCyan))
+        );
+    }
+
+    #[test]
+    fn wrap_toggle_reveals_long_lines_in_every_document_renderer() {
+        for viewer in 0..5 {
+            let mut state = state();
+            let source = format!("{} WRAPPED_TAIL", "x".repeat(100));
+            state.code_view.content = LoadState::Ready(FileDocument::exact_text(source.clone()));
+            state.file_view.content = LoadState::Ready(FileDocument::exact_text(source.clone()));
+            state.full_file.content = LoadState::Ready(FileDocument::exact_text(source.clone()));
+            state.diff.content = LoadState::Ready(DiffDocument::Text {
+                lines: vec![DiffLine::new(
+                    DiffLineKind::Added,
+                    None,
+                    None,
+                    format!("+{source}"),
+                )],
+                bytes: source.len(),
+            });
+            let mut terminal =
+                Terminal::new(TestBackend::new(80, 24)).unwrap_or_else(|error| panic!("{error}"));
+            for wrapped in [false, true, false] {
+                if state.wrap_lines != wrapped {
+                    state.handle_app_action(Action::ToggleWrap);
+                }
+                terminal
+                    .draw(|frame| {
+                        let area = frame.area();
+                        match viewer {
+                            0 => render_diff_pane(frame, area, &state, "Diff", true),
+                            1 => render_file_content(frame, area, &state, "File"),
+                            2 => render_code_content(frame, area, &state),
+                            3 => render_code_content_with_title(frame, area, &state, "Code"),
+                            _ => render_full_file_overlay(frame, area, &state),
+                        }
+                    })
+                    .unwrap_or_else(|error| panic!("{error}"));
+                assert_eq!(
+                    buffer_text(terminal.backend()).contains("WRAPPED_TAIL"),
+                    wrapped,
+                    "viewer {viewer}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wrapped_cursor_stays_visible_beyond_a_screen_of_continuations() {
+        let mut terminal =
+            Terminal::new(TestBackend::new(20, 4)).unwrap_or_else(|error| panic!("{error}"));
+        let line = Line::from(vec![
+            Span::raw("x".repeat(200)),
+            Span::styled("Z", Style::default().bg(Color::LightCyan)),
+        ]);
+        terminal
+            .draw(|frame| {
+                render_wrapped_document(frame, frame.area(), &[line], 0, 0, 8);
+            })
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert!(buffer_text(terminal.backend()).contains('Z'));
     }
 
     #[test]

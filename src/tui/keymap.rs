@@ -487,6 +487,7 @@ fn action_for_name(name: &str) -> Option<Action> {
         "lsp_hover" => Some(Action::ToggleLspHover),
         "symbol_context" => Some(Action::OpenSymbolContext),
         "open_full_file" => Some(Action::OpenFullFile),
+        "toggle_wrap" => Some(Action::ToggleWrap),
         "toggle_full_file_mode" => Some(Action::ToggleFullFileMode),
         "go_to_definition" => Some(Action::GoToSemanticTarget(
             SemanticNavigationKind::Definition,
@@ -921,6 +922,7 @@ mod tests {
             ('b', Action::OpenBranches),
             ('B', Action::ToggleDetails),
             ('t', Action::ToggleTree),
+            ('w', Action::ToggleWrap),
         ] {
             let mut mapper = KeyMapper::new();
             assert_eq!(
@@ -1537,6 +1539,7 @@ mod tests {
              toggle_tree = alt-t\n\
              symbol_context = alt-s\n\
              open_full_file = alt-v\n\
+             toggle_wrap = alt-w\n\
              toggle_full_file_mode = alt-d\n\
              cursor_right_wrap = space\n",
         )

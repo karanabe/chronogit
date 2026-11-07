@@ -103,6 +103,8 @@ pub enum Action {
     OpenFullFile,
     /// Toggle a complete file between changed-line annotations and plain new state.
     ToggleFullFileMode,
+    /// Toggle soft wrapping in all diff and source viewers.
+    ToggleWrap,
     /// Request one standard semantic target from the enabled language server.
     GoToSemanticTarget(SemanticNavigationKind),
     /// Return to the source location preceding the latest semantic jump.
