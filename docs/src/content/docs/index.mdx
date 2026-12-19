@@ -1,25 +1,22 @@
 ---
 title: ChronoGit documentation
-description: Learn to inspect Git history, diffs, and working-tree source safely from a terminal.
-tags:
-  - chronogit
-  - terminal
-  - git
+description: Review edits, trace commits and read source files in a terminal.
+tags: [chronogit, terminal, git]
 template: splash
 hero:
-  title: See what changed. <span>Never change the repository.</span>
-  tagline: ChronoGit keeps Git review and working-tree code browsing in one fast, Vim-oriented terminal interface.
+  title: Read a diff.<span>Trace it to a commit.</span>
+  tagline: ChronoGit is a terminal interface for exploring Git history, local changes and source code with the keyboard.
   actions:
-    - text: Get started
+    - text: Read your first diff
       link: /guides/getting-started/
       icon: right-arrow
-    - text: Explore history
-      link: /guides/history/
-      icon: clock
+    - text: Keyboard shortcuts
+      link: /reference/keys/
+      icon: list-format
       variant: secondary
-    - text: Review agent changes
-      link: /guides/agents/
-      icon: code-branch
+    - text: Troubleshooting
+      link: /troubleshooting/common-problems/
+      icon: question-circle
       variant: secondary
 ---
 
@@ -27,34 +24,35 @@ import SectionLink from '../../components/SectionLink.astro';
 
 <section class="landing-intro not-content" aria-labelledby="landing-intro-title">
   <div>
-    <p class="landing-eyebrow">Browse and switch branches</p>
-    <h2 id="landing-intro-title">Review a repository without leaving your terminal.</h2>
+    <p class="landing-eyebrow">Choose a view</p>
+    <h2 id="landing-intro-title">Which version do you want to read?</h2>
   </div>
-  <p>Move from the working tree or repository search to source code, a commit, its complete message, changed files, and tree without assembling several Git commands. Browsing is read-only. When needed, switch an existing local branch from any view with Space b.</p>
+  <p>Browse without checking out a commit. You can also <a href="/guides/search/">find a file by name or text</a> and see when it changed. Confirming a <a href="/guides/navigation/">branch switch</a> updates your working tree.</p>
 </section>
 
-<nav class="landing-links not-content" aria-label="ChronoGit capabilities">
-  <SectionLink number="01" icon="changes" title="Inspect current work" href="/guides/changes/">
-    Read tracked and untracked, unstaged changes with line numbers and binary summaries.
+<nav class="landing-links not-content" aria-label="Review guides">
+  <SectionLink number="01" icon="changes" title="Unstaged edits" href="/guides/changes/">
+    Compare files on disk with what you staged. Refresh after an editor or a coding agent saves changes.
   </SectionLink>
-  <SectionLink number="02" icon="history" title="Walk commit history" href="/guides/history/">
-    Follow parent lanes, open first-parent patches, then move through changed symbols into the complete new-state file.
+  <SectionLink number="02" icon="history" title="A past commit" href="/guides/history/">
+    Read the commit message, compare the patch with its parent and open the file at that revision.
   </SectionLink>
-  <SectionLink number="03" icon="code" title="Browse source safely" href="/guides/code-viewer/">
-    Expand the working-tree hierarchy, read syntax-highlighted files, and use opt-in LSP document symbols to jump through them.
+  <SectionLink number="03" icon="code" title="The current source" href="/guides/code-viewer/">
+    Explore the working tree, mark a line to revisit or follow a definition with a language server.
   </SectionLink>
 </nav>
 
 <section class="landing-setup not-content" aria-labelledby="landing-workflow-title">
   <div>
-    <p class="landing-eyebrow">Two commands to first use</p>
-    <h2 id="landing-workflow-title">Install, then explore.</h2>
-    <p>Install with Cargo, launch inside a Git worktree, and press <code>F1</code> whenever you need the key guide.</p>
-    <a href="/guides/getting-started/">Open the installation guide <span aria-hidden="true">→</span></a>
+    <p class="landing-eyebrow">Quick start</p>
+    <h2 id="landing-workflow-title">Open a repository.</h2>
+    <p>On Linux or macOS, install with Cargo and run ChronoGit inside a Git working directory. History works even when there are no local edits.</p>
+    <a href="/guides/getting-started/">Try a real ChronoGit commit <span aria-hidden="true">→</span></a>
   </div>
-  <pre aria-label="ChronoGit installation and launch commands"><code>{`$ cargo install chronogit --locked
-$ chronogit /path/to/repository
+  <pre aria-label="Install and open History"><code>{`$ cargo install chronogit --locked
+$ chronogit --view history
 
-F1 Show keys for your installed version
-Q Quit`}</code></pre>
+j / k   Select a commit
+Enter   Inspect changed files
+Q       Quit`}</code></pre>
 </section>

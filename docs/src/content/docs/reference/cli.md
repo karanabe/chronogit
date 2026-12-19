@@ -1,80 +1,61 @@
 ---
-title: CLI reference
-description: ChronoGit command syntax, arguments, options, and startup behavior.
-tags:
-  - cli
-  - reference
+title: Command line and settings
+description: Choose a repository and opening view, locate configuration files, and set the scroll margin.
+tags: [CLI, configuration, reference]
 sidebar:
-  order: 1
+  order: 2
 ---
-
-## Synopsis
 
 ```text
 chronogit [OPTIONS] [PATH]
 ```
 
-## Arguments and options
+`PATH` defaults to the current directory. Pass a working-tree root or any directory inside it. ChronoGit shows the entire repository, even from a subdirectory. Bare repositories have no working tree and cannot be opened.
 
-| Input | Default | Meaning |
-| --- | --- | --- |
-| `[PATH]` | `.` | Repository root or any directory below it |
-| `--view changes\|history\|graph\|code` | `changes` | View to open first |
-| `--config PATH` | XDG path when present | Display settings file |
-| `--scrolloff LINES` | Config value, otherwise `2` | Context rows above/below the cursor; `0` disables. Overrides the config file |
-| `--keymap PATH` | XDG path when present | Explicit keymap configuration file |
-| `--lsp PROFILE` | disabled | Enable one trusted external language-server profile; repeatable |
-| `--lsp-config PATH` | XDG path when present | Explicit trusted user-level LSP profile file |
-| `-h`, `--help` | — | Print help and exit |
-| `-V`, `--version` | — | Print the version and exit |
+## Options
 
-`PATH` is resolved before the TUI starts. It must exist, be a directory, and belong to a non-bare Git worktree. ChronoGit displays the repository root discovered by Git, even when `PATH` names a nested directory or linked worktree.
+| Option | Effect |
+| --- | --- |
+| `--view VIEW` | Start in `changes` (default), `history`, `graph` or `code` |
+| `--scrolloff LINES` | Override the scroll margin for this run |
+| `--config PATH` | Read display settings from this file |
+| `--keymap PATH` | Read [key bindings](/reference/keymap/) from this file |
+| `--lsp PROFILE` | Enable a [trusted language server](/reference/lsp/). Repeat for multiple languages. Disabled by default. |
+| `--lsp-config PATH` | Select the profile file to read when `--lsp` is present |
+| `-h` / `--help` | Print short / detailed help |
+| `-V` / `--version` | Print the version |
+
+From the ChronoGit source root, run any one of these commands.
+
+```sh
+chronogit
+chronogit --view history --scrolloff 3
+chronogit src --view graph
+chronogit --view code --keymap ./config/keymap.conf
+```
+
+## Configuration files
+
+ChronoGit looks under `$XDG_CONFIG_HOME/chronogit/`, normally `~/.config/chronogit/`.
+
+| File | Contents |
+| --- | --- |
+| `config.toml` | Display settings |
+| `keymap.conf` | Actions and keys |
+| `lsp.toml` | Language server profiles, read only with `--lsp` |
+
+An explicit file path replaces the corresponding default path. Missing default files use built-in values. Missing explicit files or invalid settings fail at startup when read. The source tree has examples in `config/`.
 
 ## Display settings
 
-ChronoGit reads `$XDG_CONFIG_HOME/chronogit/config.toml`, falling back to `~/.config/chronogit/config.toml` when XDG is unset. Use `--config PATH` to select another file.
-
-```toml
+```toml title="config.toml"
 scrolloff = 2
 ```
 
-`scrolloff` is a nonnegative integer specifying context rows above and below the cursor in file and commit lists, diffs, source code, and other text panes. Short panes reduce the margin to leave room for the cursor; file boundaries show the available context. Run `chronogit --scrolloff 3` to override it for one invocation.
+This nonnegative integer keeps context rows above and below the cursor in lists and text. The default is two rows. Short panes and file boundaries reduce the margin as needed. `--scrolloff 0` disables it. Precedence is command line, then file, then built-in default.
 
-An absent default file uses built-in settings. A missing explicit file, malformed TOML, unknown setting, negative value, or non-integer value fails before terminal initialization. Key bindings remain in `keymap.conf`.
+## Startup and exit
 
-## Examples
+Help and version work without a terminal. Interactive use needs both standard input and standard output connected to a terminal. ChronoGit discovers the repository and loads settings before checking this.
 
-```sh
-# Current repository, Changes first
-chronogit
-
-# Explicit repository, History first
-chronogit /srv/project --view history
-
-# Graph first with a project-specific keymap
-chronogit /srv/project --view graph --keymap ./keymap.conf
-
-# Working-tree source browser first
-chronogit /srv/project --view code
-
-# Rust semantic navigation and document symbols
-chronogit /srv/project --view code --lsp rust-analyzer
-
-# Polyglot Rust, Java, and Python semantic features
-chronogit /srv/project --view code \
-  --lsp rust-analyzer --lsp jdtls --lsp pyright
-
-# Help and version do not require an interactive TTY
-chronogit --help
-chronogit --version
-```
-
-## Exit behavior
-
-Successful help, version output, `Q`, and `Ctrl-C` return success. Repository, keymap, and terminal startup failures print a `chronogit:` diagnostic and any available cause chain to standard error, then return failure. An explicit `--keymap` file must exist and be valid; an absent default XDG file simply uses built-in bindings.
-
-Repository-provided control characters in diagnostics are escaped before printing. Recoverable Git failures after startup appear inside the affected pane or footer instead of terminating the application.
-
-`--lsp` is explicit project trust and never downloads a server. Built-in IDs are `rust-analyzer`, `jdtls`, `pyright`, `basedpyright`, and `pylsp`. Enabling two profiles for the same extension is allowed at startup, but semantic navigation and document-symbol requests refuse the ambiguous match. An explicit `--lsp-config` must exist and pass schema and command validation; the implicit path is `$XDG_CONFIG_HOME/chronogit/lsp.toml`, falling back to `~/.config/chronogit/lsp.toml`.
-
-ChronoGit requires interactive standard input and output after repository discovery. It does not read commands from stdin or emit a stable machine-readable representation.
+Help, version, `Q` and `Ctrl-C` exit successfully. Startup failures return a nonzero status. Check standard error for the cause. After startup, recoverable errors appear in the pane or footer. See [common problems](/troubleshooting/common-problems/).

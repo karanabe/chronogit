@@ -1,17 +1,10 @@
 # ChronoGit documentation site
 
-This directory contains the Astro Starlight site for ChronoGit's English and Japanese user and developer documentation. It includes locale-specific tag search, compact page metadata, KaTeX equations, themed Mermaid diagrams, and responsive desktop and mobile navigation.
-
-The private package exists only to build the site locally and is not published to npm. The generated `dist/` directory may later be deployed to GitHub Pages or Azure after the canonical site URL and hosting target are selected.
+This directory builds the English and Japanese documentation with Astro Starlight. To try ChronoGit, start with [Read your first diff](src/content/docs/guides/getting-started.md) or [はじめての差分確認](src/content/docs/ja/guides/getting-started.md).
 
 ## Work locally
 
-Requirements:
-
-- a Node.js release supported by the locked Astro version;
-- [pnpm](https://pnpm.io/).
-
-Install dependencies and start the background development server:
+Use [pnpm](https://pnpm.io/) and a Node.js version supported by the locked Astro release. Run these commands from `docs/` to start the background server.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -29,13 +22,13 @@ pnpm dev
 
 ## Content layout
 
-English is the root locale. Japanese pages use `/ja/` and mirror the same relative paths:
+English is the root locale. Japanese pages use the same relative paths under `/ja/`.
 
 ```text
 src/content/docs/
 ├── index.mdx
-├── guides/                 # Installation and user workflows
-├── reference/              # CLI, safety, limits, and non-goals
+├── guides/                 # First diff, navigation and review tasks
+├── reference/              # Keys, CLI, keymaps, language servers and limits
 ├── troubleshooting/        # Failure diagnosis and recovery
 ├── developer/              # Architecture, terminal smoke, and release
 ├── tags.mdx
@@ -50,9 +43,21 @@ src/content/docs/
 
 When changing behavior, update both language versions in the same change. Keep their file paths and `sidebar.order` values aligned so Starlight can connect translations and present matching navigation.
 
-Every content page has a search description and locale-specific tags. The `/tags/` and `/ja/tags/` explorers intentionally keep the two languages separate. `publishedAt`, `updatedAt`, and `tags` are optional schema fields; regular pages show the description and available metadata below the title, while splash pages omit that row. Use ISO dates and keep tag spellings consistent within each language.
+## Maintain the examples
 
-Use `.md` for ordinary pages and `.mdx` only when an Astro or Starlight component materially improves the page. Mermaid fences render with the site palette and follow light/dark theme changes. Include `accTitle` and `accDescr` in each diagram so its meaning is available to assistive technology:
+The walkthrough, History, file search and architecture pages use commit `a02a8279fa` from this repository. Verify the example from the repository root without changing branches.
+
+```sh
+git show --stat a02a8279fa
+git show a02a8279fa -- Cargo.toml
+chronogit --view history
+```
+
+Select the commit by ID, since its position changes as new commits arrive. Check the screen labels and default keys against the running application. Keep terminal sketches short enough to preserve alignment on mobile. Working-tree search examples depend on the current files and can change independently of that commit.
+
+Keep task instructions in the guides, default shortcuts in `reference/keys.md`, and action names in `reference/keymap.md`. Use consistent tags within each locale. The tag explorers search their own language only.
+
+Use `.md` for ordinary pages and `.mdx` when a component improves the explanation. Include `accTitle` and `accDescr` in Mermaid diagrams for assistive technology.
 
 ````md
 ```mermaid
@@ -79,7 +84,7 @@ Theme tokens live in `src/styles/theme.css`; typography, content surfaces, respo
 
 ## Validate
 
-Run the production build after every content, configuration, component, or styling change:
+Run the production build from `docs/` after changes.
 
 ```sh
 pnpm build
@@ -87,4 +92,4 @@ pnpm build
 
 Confirm that every English route has its Japanese counterpart, internal links resolve, Pagefind indexes both locales, Mermaid diagrams have accessible labels, and no starter names or placeholder URLs remain. Styling changes also need desktop/mobile and light/dark inspection with keyboard focus.
 
-The project is licensed under either Apache-2.0 or MIT; see `../LICENSE-APACHE` and `../LICENSE-MIT`.
+The project is licensed under either [Apache-2.0](../LICENSE-APACHE) or [MIT](../LICENSE-MIT).

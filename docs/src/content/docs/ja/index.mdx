@@ -1,25 +1,22 @@
 ---
-title: ChronoGitドキュメント
-description: 端末からGit履歴、差分、ワークツリーのソースを安全に調べる方法を説明します。
-tags:
-  - ChronoGit
-  - ターミナル
-  - Git
+title: ChronoGit ドキュメント
+description: 端末で Git の差分やコミット履歴を調べ、ソースコードを読むためのガイドです。
+tags: [ChronoGit, ターミナル, Git]
 template: splash
 hero:
-  title: リポジトリを変えずに、<span>変更を見渡す。</span>
-  tagline: Gitレビューとワークツリーのコード閲覧を、ブランチ切替にも対応するVim指向の軽快なターミナルUIにまとめます。
+  title: 変更を見つけ、<span>理由をたどる。</span>
+  tagline: ChronoGit は、手元の変更や Git の履歴、ソースコードをキーボードでたどれる端末アプリです。
   actions:
-    - text: はじめる
+    - text: はじめての差分確認
       link: /ja/guides/getting-started/
       icon: right-arrow
-    - text: 履歴の使い方
-      link: /ja/guides/history/
-      icon: clock
+    - text: キー操作一覧
+      link: /ja/reference/keys/
+      icon: list-format
       variant: secondary
-    - text: エージェントの変更を見る
-      link: /ja/guides/agents/
-      icon: code-branch
+    - text: 困ったときは
+      link: /ja/troubleshooting/common-problems/
+      icon: question-circle
       variant: secondary
 ---
 
@@ -27,34 +24,35 @@ import SectionLink from '../../../components/SectionLink.astro';
 
 <section class="landing-intro not-content" aria-labelledby="landing-intro-title">
   <div>
-    <p class="landing-eyebrow">閲覧とブランチ切替</p>
-    <h2 id="landing-intro-title">ターミナルを離れずに、リポジトリをレビュー。</h2>
+    <p class="landing-eyebrow">目的から選ぶ</p>
+    <h2 id="landing-intro-title">どの時点のファイルを読みますか？</h2>
   </div>
-  <p>ワークツリーやリポジトリ検索からソースコード、コミット、メッセージ全文、変更ファイル、ツリーまでを、複数のGitコマンドを組み立てずにたどれます。閲覧操作は読み取り専用です。必要なときは、どの画面からでもSpace bで既存ローカルブランチを切り替えられます。</p>
+  <p>過去の版はチェックアウトせずに読めます。<a href="/ja/guides/search/">名前や本文からファイルを探し</a>、その変更履歴を追うこともできます。<a href="/ja/guides/navigation/">ブランチの切り替え</a>を確定すると作業ツリーが更新されます。</p>
 </section>
 
-<nav class="landing-links not-content" aria-label="ChronoGitでできること">
-  <SectionLink number="01" icon="changes" title="現在の作業を読む" href="/ja/guides/changes/">
-    追跡済み・未追跡の未ステージ変更を、行番号やバイナリ要約とともに確認できます。
+<nav class="landing-links not-content" aria-label="目的別のガイド">
+  <SectionLink number="01" icon="changes" title="未ステージの変更" href="/ja/guides/changes/">
+    ステージした内容と手元のファイルを比べます。エディターやエージェントが保存した変更も読み直せます。
   </SectionLink>
-  <SectionLink number="02" icon="history" title="コミットをたどる" href="/ja/guides/history/">
-    親レーンをたどり、first-parent差分から変更symbolを経てnew-stateファイル全文へ移動できます。
+  <SectionLink number="02" icon="history" title="過去のコミット" href="/ja/guides/history/">
+    メッセージで変更の理由を読み、親コミットとの差分から当時のファイル全文を開きます。
   </SectionLink>
-  <SectionLink number="03" icon="code" title="ソースを安全に閲覧" href="/ja/guides/code-viewer/">
-    ワークツリー階層とsyntax highlightされたファイルを開き、明示的に有効にしたLSPのdocument symbolで移動できます。
+  <SectionLink number="03" icon="code" title="現在のソースコード" href="/ja/guides/code-viewer/">
+    ツリーからファイルを開いて行に印を付けたり、言語サーバーで定義をたどったりできます。
   </SectionLink>
 </nav>
 
 <section class="landing-setup not-content" aria-labelledby="landing-workflow-title">
   <div>
-    <p class="landing-eyebrow">最初の起動まで2コマンド</p>
-    <h2 id="landing-workflow-title">インストールして、見に行く。</h2>
-    <p>Cargoでインストールし、Gitワークツリー内で起動します。キーを確認したいときは <code>F1</code> を押してください。</p>
-    <a href="/ja/guides/getting-started/">インストールガイドを開く <span aria-hidden="true">→</span></a>
+    <p class="landing-eyebrow">クイックスタート</p>
+    <h2 id="landing-workflow-title">履歴を開いてみましょう</h2>
+    <p>Linux または macOS で Cargo を使ってインストールし、Git リポジトリ内で起動します。手元に変更がなくても履歴は読めます。</p>
+    <a href="/ja/guides/getting-started/">ChronoGit のコミットで試す <span aria-hidden="true">→</span></a>
   </div>
-  <pre aria-label="ChronoGitのインストールと起動コマンド"><code>{`$ cargo install chronogit --locked
-$ chronogit /path/to/repository
+  <pre aria-label="インストールと履歴の表示"><code>{`$ cargo install chronogit --locked
+$ chronogit --view history
 
-F1 インストールした版のキー操作を表示
-Q 終了`}</code></pre>
+j / k   コミットを選ぶ
+Enter   変更ファイルを確認
+Q       終了`}</code></pre>
 </section>

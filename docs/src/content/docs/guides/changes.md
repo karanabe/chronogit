@@ -1,69 +1,46 @@
 ---
-title: Inspect unstaged changes
-description: Read tracked and untracked worktree changes in the Changes view.
-tags:
-  - changes
-  - diff
-  - worktree
+title: Review unstaged changes
+description: Check edits on disk, see which lines are still unstaged, and refresh after a save.
+tags: [changes, diff, worktree]
 sidebar:
-  order: 2
+  order: 3
 ---
 
-The Changes view answers one question: what differs between the Git index and the working tree right now?
+Run `chronogit` in the repository or press `Space 1`. **Changes** compares the index (what you have staged for the next commit) with the working tree (files on disk).
 
-Open it with `chronogit`, `chronogit --view changes`, or the `1` key.
+## Read a file
 
-## What appears
+1. Select a path in **Unstaged changes** with `j` or `k`. At 110 columns or wider, its diff appears on the right.
+2. Press `Enter` to enlarge the diff at any width. `+` marks an addition and `-` a removal. The two number columns show the old and new line numbers.
+3. Move between blocks of changes with `]c` and `[c`. Use `Space w` to wrap long lines.
+4. On an added line, press `Space v` to see the surrounding file on disk. In **changes** mode, deleted lines appear alongside the new text. `Space d` switches to **new state**, which hides them. Press it again to compare.
+5. Press `q` to return to the enlarged diff and `q` again to select another file.
 
-The left pane lists unstaged entries reported by Git, including:
+To scroll the preview without enlarging it, move into it with `Ctrl-j` and back with `Ctrl-k`. At 80–109 columns this also switches the visible pane.
 
-| Worktree state | ChronoGit behavior |
+## Check what is missing
+
+Suppose you staged an edit to `Cargo.toml`, then edited another line in the same file. Only the second edit appears here.
+
+```text
+HEAD -> index -> working tree
+   staged    unstaged
+                ^
+             Changes
+```
+
+| File state | What you see |
 | --- | --- |
-| Modified, deleted, renamed, copied, or type-changed | Shows the unstaged part of the tracked file |
-| Untracked | Compares `/dev/null` with the working-tree file |
-| Conflicted | Shows the worktree-side conflict status and the available diff |
-| Staged only | Hidden intentionally |
-| Both staged and unstaged | Shows only the index-to-working-tree change |
+| Tracked | Edits and deletions since staging, plus renames, copies or type changes reported by Git |
+| New and untracked | The whole file as added, unless ignored |
+| Staged only | No entry. Use `git diff --cached` in a shell. |
+| Conflicted | Working-tree status and the available diff |
+| Binary | A summary |
 
-ChronoGit does not show an index-to-`HEAD` staged diff. Use ordinary Git tooling when you need to review staged content.
+An empty list can mean everything is staged. Check `git status --short` before assuming there are no edits.
 
-## Read a file diff
+## Refresh after saving
 
-1. Use `j` and `k` to select a file in **Unstaged changes**.
-2. Press `Ctrl-j` / `Ctrl-l` to focus the diff pane when needed; `Ctrl-h` / `Ctrl-k` returns to the file list.
-3. Use `j`, `k`, `Ctrl-d`, and `Ctrl-u` to scroll vertically.
-4. Use `zh` and `zl` to scroll long lines horizontally.
+Close the enlarged view and press `r`. ChronoGit rereads the file list, clears cached diffs and keeps the selected path if it still exists. This also helps if an editor or [coding agent](/guides/agents/) moved a file while you were reading it.
 
-Text patches include old and new line numbers and visually distinguish headers, hunks, additions, removals, context, and metadata. Recognized source paths are syntax-highlighted with the embedded `syntect` and `two-face` grammar set. Muted green and red backgrounds distinguish additions and removals while preserving token colors. Those backgrounds and the existing hunk background continue through the available content width in both regular and floating diffs, stopping at the pane border; context rows do not gain a background. The current line selected with `j` / `k` uses a narrow gutter marker instead of a row background, so it does not cover the code colors. Binary changes appear as a summary instead of raw bytes.
-
-Syntax highlighting falls back to plain diff text for unrecognized files or unusually expensive inputs (more than 512 KiB, 10,000 lines, or 4 KiB on one line). Diff classification colors and navigation remain available in that fallback.
-
-At widths below 110 columns, only the focused pane is visible. Use `Ctrl-h` / `Ctrl-k` and `Ctrl-j` / `Ctrl-l` to move between the file list and diff. The existing `Ctrl-w` forms and list-context `h` / `l` remain available. See [Navigation and layout](/guides/navigation/) for every key.
-
-## Move from a diff to source
-
-From the focused diff pane or a floating diff, press `Space v` to open the
-complete working-tree file at the corresponding new-side line. The full-file
-view starts in **changes** mode, which emphasizes added new-side lines while
-preserving the complete file around them. Press `Space d` to switch between
-that emphasis and the plain **new state** view.
-
-When at least one language-server profile is enabled, `Space s` asks the
-matching server for document symbols. For a diff, the list is reduced to
-symbols whose ranges contain changed new-side lines. Select a symbol to jump to
-it in the complete file, or select **Open full file without selecting a
-symbol**. Without `--lsp PROFILE`, ChronoGit keeps this action unavailable and
-shows a notice instead of opening an empty chooser.
-
-## Refresh after an external edit
-
-Press `r` to reread the current view after an editor or another process changes the repository. Refresh preserves the selected path when it still exists and clears cached diffs so displayed content cannot remain stale.
-
-ChronoGit itself never stages, restores, or edits the selected file. The repository may still change while ChronoGit is open because another process is operating on it.
-
-## Large and unusual files
-
-- A text diff that reaches the 8 MiB stdout limit is stopped and marked as truncated.
-- A binary diff is represented by a Git summary.
-- Non-UTF-8 Unix paths are retained as bytes internally and rendered lossily only for display.
-- If a selected untracked file disappears before its diff loads, the diff pane shows a recoverable Git error. Press `r` after correcting the external condition.
+For a truncated patch or a read error, see [troubleshooting](/troubleshooting/common-problems/).

@@ -1,75 +1,61 @@
 ---
-title: Explore commit history
-description: Inspect commit patches, complete messages, changed files, and trees.
-tags:
-  - history
-  - commits
-  - tree
+title: Explore History and Graph
+description: Read the reason for a change, check its parent, and open the file as it was committed.
+tags: [history, commits, graph]
 sidebar:
-  order: 3
+  order: 4
 ---
 
-History view combines a paged commit list with each commit's changed files, patch, complete message, and repository tree.
+Open **History** with `Space 2` or `chronogit --view history`. The list follows parent links from `HEAD` and loads up to 200 commits at a time. Move to the end of the list to load the next page.
 
-Open it with `chronogit --view history` or press `Space 2`.
+## Read the message alongside the files
 
-## Select a commit and file
+Select a commit with `j` or `k`. The middle pane lists changed files. The bottom pane shows the subject, body and trailers of the commit message. Choose how to enter the middle pane.
 
-History displays commits, changed files/tree, and the complete commit message as three full-width rows from top to bottom. The bottom row starts with the message; `Space m` switches it between message and diff without moving focus.
-
-1. Select a commit in the top row with `j` and `k`.
-2. Press `Enter` to confirm the commit, switch the bottom row to diff, and focus Changed files. Moving there with `Ctrl-j` / `Ctrl-l` or their retained `Ctrl-w` sequences keeps the current bottom-row content, so the message stays visible when you only change panes.
-3. Press `Enter` to open the complete patch in a large floating diff.
-4. Use count-aware Vim character, word, line, buffer, structural, search, and viewport motions. `[c` / `]c` jumps between diff change blocks; the cursor remains visible without recoloring syntax-highlighted code. Vertical commands entered while the diff is loading still take effect.
-5. `Enter` moves to the next line's first nonblank. Use `q` or `Esc` to close the diff.
-
-From that focused or floating diff, `Space v` opens the selected commit's
-complete new-state file at the corresponding line. `Space d` switches between
-Changes—which highlights additions and inserts removed lines in red at their
-former positions—and the plain new-state view. If LSP was enabled at
-startup, `Space s` lists document symbols containing changed new-side lines;
-selecting one jumps to that symbol in the complete file. The first list row
-opens the complete file without requiring a symbol selection. These actions
-also work from History's preview diff and from Graph or file-history diffs.
-
-History loads 200 commits at a time. Moving to the end of the loaded page requests the next page when one exists. Changed-file lists and diffs load only for the selected commit.
-
-## Understand the comparison
-
-ChronoGit displays the active baseline in the changed-files title, diff title, and footer.
-
-| Commit kind | Comparison |
+| From **Commits** | What happens |
 | --- | --- |
-| Root commit | Empty tree → selected commit |
-| Normal commit | Parent → selected commit |
-| Merge commit | First parent → selected merge commit |
+| `Enter` | Focus **Changed files** and preview a diff. |
+| `Ctrl-j` | Move down and keep the current preview. Use this to read the message while choosing a file. |
+| `Space m` | Toggle the preview between message and diff without moving focus. |
 
-Merge commits are not shown as a combined or per-parent diff in `0.9.0`. When another parent matters, use Git alongside ChronoGit.
+In the middle pane, press `Enter` on a file to enlarge its diff. Close it with `q`. Moving back up to **Commits** with `Ctrl-k` restores the message.
 
-## Read the complete commit message
+For commits with long descriptions, `Space B` puts the body in the middle and files at the bottom. `Space m` opens the complete message in a separate window here. Close it with `q`, then press `Space B` to restore the normal layout.
 
-Messages use logical lines without wrapping so character positions and search matches stay aligned. The viewport follows the cursor horizontally; `zh` / `zl` also scroll it.
+## Identify the two versions
 
-History shows the selected commit's complete message, including its subject, body, and trailers, in the bottom row by default. Selecting another commit refreshes the message. Focus that row with pane controls to use text motions, scrolling, and search; `Enter` moves to the next line's first nonblank. `Space m` switches the bottom row between message and diff. Returning from the middle row to Commits with `Ctrl-k`, `Ctrl-h`, or another previous-pane command restores the message. Selecting commits and other pane moves retain the chosen mode.
+In the [first diff](/guides/getting-started/), the title reads `Diff — first parent b14fb8681a`. Read it from left to right in this diagram.
 
-In Graph and the alternative commit-details layout, `Space m` opens the complete message in a floating overlay. Press `Space m` again, `q`, or `Esc` to close that overlay.
+```text
+parent         selected
+b14fb8681a --> a02a8279fa
+toml 0.9.8     toml 1.2.1
+```
 
-For a persistent body-oriented layout, press `Space B`. Its three rows are the same interactive commit list, the selected commit's body (including trailers), and changed files. Use `Ctrl-h/k/j/l` to move focus; the `Ctrl-w` forms remain available. Selecting another commit in the top row refreshes both the body and file rows. Focus the bottom row and press `Enter` to open a file diff; use Vim motions inside the diff. Press `Space B` again to return to standard History.
+The left side is the parent, or the empty tree for a root commit. For a merge, ChronoGit compares only the **first parent** with the merge result. To compare another parent, use Git separately.
 
-## Follow parent lanes in Graph
+## Read the file at the selected commit
 
-Press `Space 3` or start with `chronogit --view graph` to see the same paged commits with parent lanes. `j` / `k` changes the commit, and `Space m` opens its complete message. Press `Enter` for a floating two-row window over Graph containing that commit's changed files and selected-file diff. Press `Enter` again for the full floating diff; `q` / `Esc` returns one level at a time.
+1. In the enlarged `Cargo.toml` diff, move to the `+toml` line. Press `Space v`.
+2. Check the title for `commit a02a8279fa`. The **changes** display puts deleted lines back in context and marks additions. `Space d` switches to **new state** so you can read the file exactly as it stood after the change.
+3. Press `q` to return to the patch. Another `q` returns to the file list.
 
-## Browse the commit tree
+This reads a Git object without switching branches. [Code](/guides/code-viewer/) and [repository search](/guides/search/) read your working tree, which may have changed since then.
 
-Press `Space t` to replace the changed-file list with the selected commit's complete tree.
+## Check what else existed
 
-- Select a directory and press `Enter` to expand or collapse it.
-- Select a file and press `Enter` to open its patch for the active commit comparison.
-- An unchanged file remains selectable but reports that it has no change in the selected commit.
-- Symlinks and submodules are identified by their Git tree modes.
-- ChronoGit does not enter a submodule repository.
+In standard History, `Space t` replaces the middle list with the whole tree at that commit. Move there with `Ctrl-j` from **Commits**. `Enter` expands or collapses a directory. On a file it requests that file's patch. An unchanged file therefore has no patch. Submodules appear as entries and cannot be expanded.
 
-Tree directories load lazily. Returning to an already expanded directory reuses its entries for the selected commit.
+`Space t` restores the changed files. Choosing another commit resets the tree to its root.
 
-Press `Space t` again to return to changed files. Changing commits resets the tree to the new commit's root.
+## Graph
+
+Press `Space 3` or start with `chronogit --view graph`. Each dot is a commit. Follow the lines to its parents. The stretch of ChronoGit history used here has a single lane.
+
+```text
+> * a02a8279fa  deps: ...
+  * b14fb8681a  docs: ...
+  * 82c804b19c  docs: ...
+```
+
+Use `Space m` to open or close the message. `Enter` on a commit opens its changed files above a diff. `Enter` on a file enlarges the patch. Press `q` once for the files and again for the graph.

@@ -1,29 +1,60 @@
 ---
-title: Search files and content
-description: Find a repository file or working-tree text, then inspect its history and current content.
-tags:
-  - search
-  - files
-  - history
+title: Find a file and its history
+description: Search by path or text, then choose between the working copy and earlier changes to that file.
+tags: [search, files, history]
 sidebar:
-  order: 4
+  order: 5
 ---
 
-Repository search opens from every main view. Press `Space f` to search tracked and untracked file paths, or `Space g` to search fixed text in non-binary working-tree files.
+## Choose a search
 
-## Find and open a file
+| Keys | Scope | Case |
+| --- | --- | --- |
+| `Space f` | File paths in the working tree | Lowercase ignores case. An uppercase letter makes the whole query case-sensitive. |
+| `Space g` | Literal text in working-tree files | Always case-sensitive. No regular expressions. |
+| `/` or `?` | The text you are reading, forward or backward | Same rule as `Space f` |
 
-1. Enter a query. Results refresh after each inserted or deleted character. An empty file query lists all files after an edit or `Enter`; an empty content query returns no matches.
-2. Press `Enter` or `Ctrl-j` to leave text entry and focus the current Results.
-3. Move through results with `j` / `k`, `gg` / `G`, or the arrow and Home/End keys.
-4. Press `Ctrl-h`, `Ctrl-k`, or the retained `Ctrl-w k` sequence to return to Search and edit the current query again, or press `Enter` to open the selected result. A content result initially highlights its matching line. When search started in Code, the result returns directly to Code and reveals the file in its tree; other views open the file-history screen.
+Repository searches include tracked and non-ignored untracked files. Content search skips binary files. Neither search enters submodules or scans old versions, even when you start in History.
 
-File-name search is smart-case: an all-lowercase query ignores case, while uppercase makes it case-sensitive. Content search is a literal, case-sensitive search and does not interpret a regular expression. It includes tracked and untracked files that are not ignored, skips binary content, and does not enter submodule repositories.
+## Find Cargo.toml by name
 
-## Compare current content with history
+1. In History (`Space 2`), press `Space f` and type `Cargo.toml`. Results update as you type.
+2. Press `Enter` once to move to **Results**. The search cursor disappears. Use `j` or `k` to select the root file.
+3. Press `Enter` again to open it. To edit the query instead, press `Ctrl-k` in **Results**.
 
-The file view places up to 200 commits affecting the path in the upper pane and the syntax-highlighted current working-tree content in the lower pane. The current-line gutter marker does not replace token colors. Symlinks, binary files, deleted paths, and submodules show a summary instead of following or decoding the target.
+```text
++ Search files
+|> Cargo.toml
++ Results
+|> Cargo.toml
+|  crates/.../Cargo.toml
+```
 
-Move the history selection with `j` / `k`; after the selection changes, the lower pane shows that commit's diff against its first parent, or against the empty tree for a root commit. Use `Ctrl-h/k/j/l` to move between panes; the `Ctrl-w` forms remain available. Press `Enter` to open whichever current content or diff is shown in a large floating view. Use Vim motions there, and press `q` once to close the float and again to return to the view where search began. `Esc` first dismisses any active diff search highlights, then follows the same close/back path. While a search prompt is active, `q` and `Q` are query text, normal `Ctrl-h/l` bindings do not apply, `Esc` cancels the prompt, and `Ctrl-C` quits.
+`Ctrl-j` also accepts the query. An empty file query lists all paths after `Enter`. An empty content query finds nothing. `Esc` cancels.
 
-All searches and file reads remain read-only and retain ChronoGit's 8 MiB output/content bound, 30-second Git timeout, and two-read concurrency limit.
+## Compare the file on disk with its history
+
+When you start in Changes, History or Graph, the top pane lists up to 200 commits for this path. **The lower pane starts with the current file**, even when a commit is selected above it.
+
+```text
++ History - Cargo.toml
+|> a02a8279fa  deps: ...
+|  142516c790  tui: ...
++ Current working tree content
+| 1  [workspace]
+```
+
+Change the selection with `j` to see that commit's diff below. To inspect the first entry, move down and back up with `k`. At `a02a8279fa` you can now see [the dependency update](/guides/getting-started/). `Enter` enlarges what is shown below. `q` closes the enlarged view and another `q` takes you back.
+
+The history follows the selected path. A new, untracked file can have no commits. Earlier names after a rename need a separate history lookup.
+
+## Jump straight to a matching line
+
+Start in [Code](/guides/code-viewer/) with `Space 4`. Press `Space g`, type `toml =`, then press `Enter`. Select the `Cargo.toml` hit and press `Enter` again. Code expands the tree and moves to that line in the working copy.
+
+## Search within a document
+
+With the text focused, type `/toml` and press `Enter`. `n` repeats in the same direction and `N` reverses it. The search wraps at either end. Start with `?` to search backward.
+
+- While typing, Backspace removes a character. Press it again on an empty prompt to cancel. `Esc` also cancels and keeps the previous search. Empty `Enter` repeats that query.
+- After confirming, `Esc` in a diff or source view hides matching highlights. `n` brings them back. A status like `/toml 1/3` without an input cursor means you can move normally.

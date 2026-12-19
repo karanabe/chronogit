@@ -1,85 +1,56 @@
 ---
-title: Safety, limits, and non-goals
-description: Understand ChronoGit's browsing and branch-switch guarantees, resource bounds, and unsupported operations.
-tags:
-  - safety
-  - limits
-  - security
+title: Safety and limits
+description: Check which operations can change files, which external programs run, and how large results are handled.
+tags: [safety, limits, Git]
 sidebar:
-  order: 2
+  order: 5
 ---
 
-ChronoGit treats repository contents and configuration as untrusted input. Its Git boundary is closed, shell-free, and bounded.
+## What can change on disk?
 
-## Browsing and branch-switch contract
-
-The application can only request typed operations for repository discovery, bare/`HEAD` checks, worktree status, history, messages, changed files, diffs, tree entries, repository file lists, fixed-text grep, local branch enumeration, and explicit local-branch switching. It contains no generic “run Git arguments” path.
-
-- Git runs directly without a shell.
-- Repository paths and pathspecs are separate process arguments placed after `--` where applicable. Historical full-file reads use one `object:path` argument assembled only from an already validated hexadecimal object ID and validated relative repository path.
-- Optional Git locks and terminal prompts are disabled.
-- Pagers, color, external diff drivers, textconv, and fsmonitor execution are disabled.
-- Object IDs are accepted for reuse as revisions only after hexadecimal validation.
-- Current file reads open each component relative to the discovered worktree directory, do not follow symbolic links, and stop after 8 MiB.
-- Historical full-file reads use Git's object database, never check out the revision, and share the 8 MiB output bound.
-- Keymap files accept only documented action and key names; they cannot run commands.
-
-The only repository mutation is an explicit switch to an existing local branch chosen with `Space b`. It uses normal Git conflict checks without force, merge, automatic stash, or automatic remote tracking branch creation. Hooks and recursive submodule updates are disabled. Git-configured checkout filters may still execute, so switch branches only in trusted repositories. There are no stage, restore, commit, reset, or branch-creation actions.
-
-## Explicit LSP trust boundary
-
-Language-server support does not weaken ChronoGit's Git guarantees, but the external server is a separate process with its own behavior. LSP is disabled unless `--lsp PROFILE` is supplied. Enable it only for a trusted repository: rust-analyzer may evaluate build scripts/procedural macros, and Java or Python servers may invoke project tooling, inspect environments, download dependencies through that tooling, or write caches and build artifacts.
-
-ChronoGit does not bundle or download servers. It starts a validated trusted user-level argument array directly, never reads a server command from repository configuration, and performs no implicit shell interpolation. JDT workspace data and writable OSGi configuration use one unique temporary tree outside the repository for each process. Only complete UTF-8 displayed files are synchronized: current working-tree text for positional requests, plus selected-commit new-state text for document-symbol context. Returned locations are opened only when a `file:` path remains inside the repository and passes the existing no-follow reader; external and virtual URIs are notices only.
-
-:::note[Concurrent external changes]
-Browsing is read-only; explicit branch switching changes the repository. Editors, hooks started elsewhere, and other Git processes can still change it while the TUI is open. Press `r` to refresh after such a change.
-:::
-
-## Resource bounds
-
-| Resource | Limit or behavior |
+| Operation | Effect |
 | --- | --- |
-| Git stdout | 8 MiB per command |
-| Git stderr | 64 KiB per command |
-| Git command duration | 30 seconds |
-| Concurrent Git reads | At most 2 |
-| Diff request debounce | 75 ms |
-| Live repository-search debounce | 100 ms |
-| Diff cache | 16 entries and 16 MiB total |
-| History page | 200 commits |
-| File history | 200 commits |
-| Current or historical full-file content | 8 MiB |
-| LSP message body | 8 MiB inbound and outbound |
-| LSP response headers | 16 KiB |
-| LSP writer queue | 64 messages per session |
-| Resident LSP sessions | 4 profile/workspace pairs; least-recently-used eviction |
-| Synchronized document | One complete file per session, at most 8 MiB |
-| LSP navigation, hover, or document-symbol request | 15 seconds |
-| Normalized hover text | 262,144 characters |
-| LSP initialize request | 30 seconds |
-| LSP shutdown grace period | 2 seconds before child termination |
-| Retained LSP stderr | 16 KiB tail |
-| Semantic jump history | 64 older/newer locations in total |
-| Key sequence | 750 ms |
-| Minimum terminal | 80×24 |
-| Changes multi-pane threshold | 110 columns (History always uses three rows) |
+| Browse, search, read a commit or list branches | Read-only. A historical file comes from Git's object database without checking it out. |
+| Confirm another local branch with `Space b` and `Enter` | Git updates `HEAD`, the index and the working tree. |
+| Request code information after starting with `--lsp` | A separate language server runs with its own behavior and permissions. |
 
-When a text diff reaches the stdout limit, the process is stopped and the available patch is labeled truncated. Partial machine-readable status, log, or tree data is rejected instead of being parsed. A timeout or stderr overflow becomes a recoverable error.
+[Switch branches](/guides/navigation/) only in a trusted repository. Git checks for conflicting edits. ChronoGit disables hooks, recursive submodule updates and remote branch guessing for the switch. It never forces, merges or automatically stashes. Configured checkout filters may still run.
 
-## Supported environment
+[Language servers](/reference/lsp/) can evaluate build scripts or procedural macros, run project tooling, fetch dependencies and write caches. ChronoGit does not download servers. It starts the selected user-configured executable directly, with no shell expansion.
 
-Version `0.9.0` supports Linux and macOS, non-bare repositories, and interactive terminals. Unix path bytes are preserved internally; Windows is outside the current compatibility boundary.
+## How browsing works
 
-## Non-goals in `0.9.0`
+- ChronoGit runs a fixed set of Git commands directly. Paths are separate arguments with literal path matching. It disables optional locks, prompts, pagers, color, external diff, text conversion and filesystem monitors.
+- Current file reads start at the working-tree root and reject symbolic links anywhere in the path. Historical reads use a validated hexadecimal object ID and relative path. Unix path bytes are preserved even when a name cannot be displayed exactly.
+- Key bindings cannot run shell commands. Other programs can still edit files. Use `r` after an external change.
 
-ChronoGit does not provide:
+## Display and Git limits
 
-- staged-change inspection;
-- repository mutations other than switching existing local branches;
-- remotes, pull requests, blame, or stash workflows;
-- an editor or plugin runtime;
-- combined or selectable-parent merge diffs;
-- machine-readable export, batch mode, or a non-interactive UI;
-- traversal into submodule repositories;
-- opening dependency, standard-library, archive, or virtual LSP documents outside the active repository.
+| Resource | Limit |
+| --- | --- |
+| Terminal | 80 × 24 minimum. Changes shows both panes at 110 columns. |
+| History / file history | 200 commits per page / up to 200 for the path |
+| File content / Git standard output | 8 MiB per file or command |
+| Git standard error / duration | 64 KiB / 30 seconds per command |
+| Concurrent Git reads | 2 |
+| Wait after a selection / search edit | 75 ms for diffs / 100 ms for repository search |
+| Diff cache | 16 entries, 16 MiB total |
+| Syntax highlighting | Falls back to plain text above 512 KiB, 10,000 lines or 4 KiB on a line |
+| Key sequence / jump history | 750 ms / 64 locations |
+
+An oversized text patch is marked as truncated. Incomplete status, log and tree output is rejected. For timeouts or read errors, see [troubleshooting](/troubleshooting/common-problems/).
+
+## Language server limits
+
+| Resource | Limit |
+| --- | --- |
+| Active sessions | 4 profile/workspace pairs. The least recently used closes first. |
+| Synchronized content | 1 complete UTF-8 file per session, up to 8 MiB |
+| Message body / response headers | 8 MiB in either direction / 16 KiB |
+| Outgoing queue / retained standard error | 64 messages per session / last 16 KiB |
+| Initialization / lookup / shutdown grace period | 30 / 15 / 2 seconds |
+| Hover text | 262,144 characters |
+
+## Scope
+
+ChronoGit supports interactive Linux and macOS terminals in non-bare repositories. It has no editor, plugin runtime, staged diff, stage, restore, commit, reset or branch creation. Use other tools for remotes, pull requests, blame, stashes, other merge parents, submodule contents and machine-readable export.

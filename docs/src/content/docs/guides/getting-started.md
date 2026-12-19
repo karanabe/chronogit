@@ -1,111 +1,79 @@
 ---
-title: Get started
-description: Install ChronoGit with Cargo and open your first repository.
-tags:
-  - installation
-  - quickstart
-  - terminal
+title: Read your first diff
+description: Install ChronoGit and use a real commit to find which dependency changed, even in a clean checkout.
+tags: [installation, quickstart, history]
 sidebar:
   order: 1
 ---
 
-ChronoGit is a terminal interface for inspecting Git changes, history, and working-tree source code, with optional local-branch switching. This guide installs it with Cargo and opens a repository without changing it.
+## Install and open History
 
-:::note[Distribution status]
-Version `0.9.0` is prepared in this checkout. Until it is available from crates.io, install from a trusted checkout to use the behavior described below.
+Use Linux or macOS, Git on your `PATH`, Rust 1.88 or later with Cargo, and an interactive terminal at least 80 columns wide and 24 rows tall.
+
+```sh
+cargo install chronogit --locked
+chronogit --version
+```
+
+From an existing Git working directory, run the following command. You can also start in a subdirectory.
+
+```sh
+chronogit --view history
+```
+
+To follow the exact example, use a local copy of ChronoGit. If you need a copy, run these commands in a directory that has no `chronogit` folder yet.
+
+```sh
+git clone https://github.com/karanabe/chronogit.git
+cd chronogit
+chronogit --view history
+```
+
+To install from source, run `cargo install --path . --locked` at the root of the ChronoGit checkout.
+
+:::tip[If Changes is empty]
+Running `chronogit` without options opens **Changes**. It can be empty when all your work is committed. Press `Space`, release it, then press `2` to open **History**. This guide writes that sequence as `Space 2`.
 :::
 
-## Requirements
+## Find the dependency update
 
-- Linux or macOS
-- Rust `1.88` or newer, including Cargo
-- Git available on `PATH`
-- An interactive terminal at least 80 columns by 24 rows
-- A non-bare Git repository
+What changed in the `toml` dependency in commit `a02a8279fa`?
 
-Windows, bare repositories, pipes, captured commands, and background sessions are not supported in `0.9.0`.
+1. In **Commits**, select `a02a8279fa` (`deps: update toml to 1.2.1 and refresh Cargo.lock`). It may already be selected. If newer commits appear above it, move down with `j` or ↓. Move up with `k` or ↑.
+2. Look at **Changed files**. Both files have an `M` for modified. The message below explains that two dependencies now share the same version of `winnow`.
 
-## Install from crates.io
+Here is a shortened view. Each `>` marks a selection. The highlighted border tells you which list receives the next key.
 
-Install the published crate and use its locked dependency versions:
-
-```sh title="Terminal"
-cargo install chronogit --locked
+```text
++ Commits -----------------+
+|> a02a8279fa  deps: ...   |
+|  b14fb8681a  docs: ...   |
++ Changed files -----------+
+|> M Cargo.lock            |
+|  M Cargo.toml            |
++ Commit message ----------+
+| deps: update toml to ... |
+| ...                      |
+| share winnow 1.0.4. ...  |
++--------------------------+
 ```
 
-## Install from a checkout
+In another repository, pick any commit that modifies a text file. The keys are the same.
 
-From the ChronoGit repository root, run:
+## Read the change
 
-```sh title="Terminal"
-cargo install --path . --locked
+1. Press `Enter` on the commit. The middle list takes focus and the bottom pane switches to **Diff**.
+2. Press `j` to select `Cargo.toml`, then `Enter` to enlarge its patch. Look for line 41.
+
+```text
+   41       -toml = "0.9.8"
+         41 +toml = "1.2.1"
 ```
 
-Whichever installation method you use, confirm that the binary is available:
+The left number belongs to the old file, the right number to the new file. The `-` and `+` lines show that **the dependency changed from 0.9.8 to 1.2.1**. You can verify this without checking out the commit.
 
-```sh title="Terminal"
-chronogit --version
-# chronogit 0.9.0
-```
+## Return or exit
 
-## Upgrade from 0.7.0
+Press `q` to close the enlarged diff, then `Ctrl-k` (hold Ctrl and press k) to return to **Commits**. The message reappears. `F1` opens help and uppercase `Q` quits.
 
-Version `0.8.0` keeps two rows of cursor context by default in lists, diffs, and source views. To retain the previous scrolling behavior, pass `--scrolloff 0` or set `scrolloff = 0` in the user configuration file.
-
-File and commit lists also support `zt`, `zz`, and `zb` to position the selected item within the viewport. See the [navigation guide](/guides/navigation/) for details.
-
-## Upgrade from 0.6.0
-
-Version `0.7.0` assigns `Space b` to the local-branch picker in every view. The History diff/body layout toggle moves to `Space B`. Review custom keymaps if you used the old layout binding.
-
-History now starts with the complete commit message in the bottom pane. Use `Space m` to toggle the message and diff, or `Enter` on a commit to show its diff. Returning to Commits restores the message; other pane moves preserve the preview.
-
-## Upgrade from 0.5.0
-
-Version `0.6.0` changes the application leader from backslash to Space, adds standalone pane controls, and connects diffs to complete-file and changed-symbol views:
-
-- Use `Space 1` through `Space 4` to switch views, and `Space f` / `Space g` to search the repository. Space is the application leader; use `l` or Right for default right movement.
-- Use standalone `Ctrl-h` / `Ctrl-k` and `Ctrl-j` / `Ctrl-l` to focus the previous and next panes. The existing `Ctrl-w h/k/j/l` sequences remain available. From repository-search Results, either previous-pane control returns to query editing.
-- From a diff, use `Space v` to open the complete new-state file and `Space d` to toggle its annotated Changes view. With an enabled language server, `Space s` opens the changed-symbol context.
-
-Review any custom keymap against the [keymap reference](/reference/keymap/). Each configured action replaces all of its defaults, including every standalone and `Ctrl-w` alias for `focus_previous` or `focus_next`.
-
-## Open a repository
-
-Run ChronoGit inside a repository:
-
-```sh title="Terminal"
-cd /path/to/repository
-chronogit
-```
-
-You can also pass the repository root or any directory below it:
-
-```sh title="Terminal"
-chronogit /path/to/repository/subdirectory
-```
-
-ChronoGit asks Git for the worktree root, so the interface always covers the complete repository rather than only the selected subdirectory. If `PATH` is omitted, it defaults to the current directory.
-
-## Choose the initial view
-
-The default **Changes** view shows unstaged work. Start directly in **History**, **Graph**, or the working-tree **Code** viewer when that better matches your task:
-
-```sh title="Terminal"
-chronogit /path/to/repository --view history
-chronogit /path/to/repository --view graph
-chronogit /path/to/repository --view code
-```
-
-Press `Space 1` for Changes, `Space 2` for History, `Space 3` for Graph, or `Space 4` for Code at any time. The first three form the Git workflow; Code provides the separate source-browsing workflow. `Space f` searches files and `Space g` searches working-tree text from any main view. Press `F1` for the in-app key guide, `q` / `Esc` to close or go back, and `Q` / `Ctrl-C` to exit.
-
-## Next steps
-
-- [Inspect unstaged changes](/guides/changes/)
-- [Explore commit history, messages, and trees](/guides/history/)
-- [Browse the working-tree source code](/guides/code-viewer/)
-- [Search files, content, and per-file history](/guides/search/)
-- [Learn the keyboard and responsive layout](/guides/navigation/)
-- [Review the Git operation contract and resource limits](/reference/safety-and-limits/)
-
-If startup fails, use the [troubleshooting guide](/troubleshooting/common-problems/).
+Next, learn [how to move between panes](/guides/navigation/) or [read the entire file at that commit](/guides/history/). If the interface never opened, see [startup problems](/troubleshooting/common-problems/).
