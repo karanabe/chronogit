@@ -147,10 +147,11 @@ const tags = [...tagCounts].sort(([a], [b]) => a.localeCompare(b, locale));
 			form.addEventListener('submit', (event) => event.preventDefault());
 			form.addEventListener('reset', () => {
 				selectedTag = '';
+				input.value = '';
 				for (const button of tagButtons) {
 					button.setAttribute('aria-pressed', String(button.dataset.tag === ''));
 				}
-				queueMicrotask(update);
+				update();
 			});
 			input.addEventListener('input', update);
 
