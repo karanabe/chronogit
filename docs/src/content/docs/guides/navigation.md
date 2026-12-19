@@ -37,7 +37,7 @@ History
 Try `Ctrl-j` twice in History, then `j`. Now you scroll the message and the selected commit stays put. `Enter` on a commit also moves down one pane, but switches the preview to its diff.
 
 - `Ctrl-l` and `Ctrl-h` also move forward and back. Focus stops at the ends. If your terminal sends Backspace for `Ctrl-h`, use `Ctrl-k` or `Ctrl-w k`.
-- In Changes the order is files → diff. Below 110 columns only the focused pane is visible. `Ctrl-k` brings back the files.
+- In Changes the file list sits above the diff. Both panes stay visible as you move between them.
 - In Code the tree sits above the file. Graph has a single list until you open a commit.
 
 ## Close a window or cancel input

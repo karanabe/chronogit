@@ -64,7 +64,8 @@ for platform support, upgrade notes, and the complete first-run walkthrough.
 
 ## What you can explore
 
-- **Changes:** inspect tracked and untracked unstaged work.
+- **Changes:** select an unstaged or untracked file in the top pane and read
+  its diff in the bottom pane.
 - **History:** read commits, full messages, changed files, trees, and patches.
   The bottom pane starts with the commit message; `Space m` toggles message/diff,
   and `Enter` on a commit shows its diff. Returning to Commits restores the message; other pane moves preserve the preview.

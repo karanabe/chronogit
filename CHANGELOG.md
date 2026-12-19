@@ -4,6 +4,15 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+## 0.10.0
+
+This release pairs ChronoGit 0.10.0 with `vim-navigation` 0.2.1.
+
+### Changed
+
+- Show the Changes file list above the diff at every supported terminal size.
+  Both panes use the full width so longer paths and diff lines fit on screen.
+
 ## 0.9.1
 
 This release pairs ChronoGit 0.9.1 with `vim-navigation` 0.2.1.

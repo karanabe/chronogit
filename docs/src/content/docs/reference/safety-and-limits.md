@@ -28,7 +28,7 @@ sidebar:
 
 | Resource | Limit |
 | --- | --- |
-| Terminal | 80 × 24 minimum. Changes shows both panes at 110 columns. |
+| Terminal | 80 × 24 minimum. |
 | History / file history | 200 commits per page / up to 200 for the path |
 | File content / Git standard output | 8 MiB per file or command |
 | Git standard error / duration | 64 KiB / 30 seconds per command |

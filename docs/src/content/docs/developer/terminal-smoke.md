@@ -51,7 +51,7 @@ Run `chronogit` with the built-in keys. Test at 140 × 40 and 80 × 24. In every
 
 1. Move rapidly between files. The final patch must match the selection. Check Unicode alignment, syntax colors and the current-line marker.
 2. Verify that addition, removal and hunk backgrounds reach the border without spilling into the next pane. Context and headers stay distinct. Repeat in an enlarged diff.
-3. Move across 110 columns and check that the focused pane stays usable. Resize below 80 × 24 and back. The warning must clear and focus must recover.
+3. Resize from 140 × 40 to 80 × 24. Check that the file list stays above the diff and both span the terminal width as focus moves. Resize below 80 × 24 and back. The warning must clear and focus must recover.
 4. In the diff, `Space v` must open the working copy. `Space d` hides and restores deleted lines without moving the source position. Without LSP, `Space s` should give a notice.
 5. Open help with `F1`, close with `q` and quit with `Q`. Verify the baseline, input echo, cursor, mouse behavior and previous screen.
 

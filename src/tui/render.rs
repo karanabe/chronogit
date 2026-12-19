@@ -1,8 +1,7 @@
 //! Pure rendering of application state into ratatui frames.
 //!
-//! Rendering never initiates repository work or mutates [`AppState`]. Layouts
-//! adapt at 110 columns, and terminals smaller than 80 by 24 cells receive a
-//! stable resize message instead of partially rendered panes.
+//! Rendering never initiates repository work or mutates [`AppState`]. Terminals
+//! smaller than 80 by 24 cells receive a resize message.
 //!
 //! [`AppState`]: crate::app::AppState
 
@@ -25,7 +24,7 @@ use crate::layout::{
     MESSAGE_WIDTH_PERCENT, MIN_CONTENT_ROWS, MIN_TERMINAL_HEIGHT, MIN_TERMINAL_WIDTH,
     PANE_BORDER_CELLS, REPOSITORY_SEARCH_HEIGHT_PERCENT, REPOSITORY_SEARCH_WIDTH_PERCENT,
     ROOT_DISPLAY_WIDTH, SEARCH_BAR_ROWS, SEARCH_INPUT_ROWS, SOURCE_GUTTER_COLUMNS,
-    SYMBOL_HEIGHT_PERCENT, SYMBOL_WIDTH_PERCENT, WIDE_LAYOUT_WIDTH, centered, main_panes,
+    SYMBOL_HEIGHT_PERCENT, SYMBOL_WIDTH_PERCENT, WIDE_FOOTER_WIDTH, centered, main_panes,
 };
 use crate::tui::graph::graph_prefixes;
 use crate::tui::highlight::{highlight_code, source_is_too_large};
@@ -81,12 +80,8 @@ pub fn render(frame: &mut Frame<'_>, state: &AppState) {
 }
 
 fn render_main(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
-    let panes = main_panes(area, state.view, state.focus);
+    let panes = main_panes(area, state.view);
     match state.view {
-        AppView::Changes if area.width < WIDE_LAYOUT_WIDTH => match state.focus {
-            FocusedPane::Primary | FocusedPane::Secondary => render_changes(frame, area, state),
-            FocusedPane::Diff => render_diff(frame, area, state),
-        },
         AppView::Changes => {
             render_changes(frame, panes[0], state);
             render_diff(frame, panes[2], state);
@@ -138,14 +133,11 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
                 render_file_content(frame, panes[2], state, "Current working tree content");
             }
         }
-        AppView::Code => render_code_view(frame, area, state),
+        AppView::Code => {
+            render_code_tree(frame, panes[0], state);
+            render_code_content(frame, panes[2], state);
+        }
     }
-}
-
-fn render_code_view(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
-    let panes = main_panes(area, AppView::Code, state.focus);
-    render_code_tree(frame, panes[0], state);
-    render_code_content(frame, panes[2], state);
 }
 
 fn render_code_tree(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
@@ -1169,7 +1161,7 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &AppState) {
         },
     };
     let comparison = selected_baseline(state).unwrap_or_else(|| "comparison pending".to_owned());
-    let controls = match (state.view, area.width >= WIDE_LAYOUT_WIDTH) {
+    let controls = match (state.view, area.width >= WIDE_FOOTER_WIDTH) {
         (AppView::History, true) => {
             "Space m message/diff  Enter open diff  ^h/j/k/l pane  Space B layout  Space t tree  F1 help  Q quit"
         }
@@ -2723,9 +2715,8 @@ mod tests {
     }
 
     #[test]
-    fn standalone_control_focus_switches_narrow_changes_and_wide_borders() {
+    fn changes_keeps_full_width_files_above_the_diff_when_focus_moves() {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-        use ratatui::layout::{Constraint, Direction, Layout};
 
         let press = |state: &mut AppState, key: char| {
             let mut mapper = crate::tui::keymap::KeyMapper::new();
@@ -2743,43 +2734,52 @@ mod tests {
             assert!(state.handle_app_action(action).is_empty());
         };
 
-        for width in [80, 109] {
-            let mut state = state();
-            state.set_terminal_size(width, 24);
-            let primary = rendered_text(&state, width, 24);
-            assert!(primary.contains("Unstaged changes"));
-            assert!(!primary.contains("Select a file to view its diff."));
+        let mut state = state();
+        let path = "packages/application/src/components/settings/notifications/preferences.rs";
+        state.changes = LoadState::Ready(vec![WorktreeChange::new(
+            RepoPath::from_bytes(path.as_bytes().to_vec())
+                .unwrap_or_else(|error| panic!("{error}")),
+            None,
+            ChangeKind::Modified,
+        )]);
+        state.change_selection.reset(1);
+        state.diff.content = LoadState::Ready(DiffDocument::Text {
+            lines: vec![DiffLine::new(
+                DiffLineKind::Added,
+                None,
+                None,
+                "+added".to_owned(),
+            )],
+            bytes: 6,
+        });
 
-            press(&mut state, 'l');
-            let diff = rendered_text(&state, width, 24);
-            assert!(!diff.contains("Unstaged changes"));
-            assert!(diff.contains("Select a file to view its diff."));
-
-            press(&mut state, 'h');
-            assert_eq!(state.focus, FocusedPane::Primary);
-            assert!(rendered_text(&state, width, 24).contains("Unstaged changes"));
-        }
-
-        for width in [110, 140] {
-            let mut state = state();
-            state.set_terminal_size(width, 24);
-            let panes = Layout::default()
-                .direction(Direction::Horizontal)
-                .constraints([Constraint::Percentage(32), Constraint::Percentage(68)])
-                .split(Rect::new(0, 0, width, 23));
-            let diff_x = panes[1].x;
-
-            let primary = rendered_buffer(&state, width, 24);
-            assert_eq!(primary[(0, 0)].fg, Color::Yellow);
-            assert_eq!(primary[(diff_x, 0)].fg, Color::DarkGray);
-            let primary_text = rendered_text(&state, width, 24);
-            assert!(primary_text.contains("Unstaged changes"));
-            assert!(primary_text.contains("Select a file to view its diff."));
-
+        for (width, height) in [(80, 24), (109, 24), (110, 24), (140, 40)] {
+            state.set_terminal_size(width, height);
+            let check_panes = |state: &AppState, files_color, diff_color| {
+                let buffer = rendered_buffer(state, width, height);
+                let row = |y| {
+                    (0..width)
+                        .map(|x| buffer[(x, y)].symbol())
+                        .collect::<String>()
+                };
+                assert!(row(0).contains("Unstaged changes"));
+                assert!(row(1).contains(path));
+                let diff_y = (2..height)
+                    .find(|&y| row(y).contains("Diff"))
+                    .unwrap_or_else(|| {
+                        panic!("missing diff below the file list at {width}x{height}")
+                    });
+                assert!(row(diff_y + 1).contains("+added"));
+                for x in [0, width - 1] {
+                    assert_eq!(buffer[(x, 0)].fg, files_color);
+                    assert_eq!(buffer[(x, diff_y)].fg, diff_color);
+                }
+            };
+            check_panes(&state, Color::Yellow, Color::DarkGray);
             press(&mut state, 'j');
-            let diff = rendered_buffer(&state, width, 24);
-            assert_eq!(diff[(0, 0)].fg, Color::DarkGray);
-            assert_eq!(diff[(diff_x, 0)].fg, Color::Yellow);
+            check_panes(&state, Color::DarkGray, Color::Yellow);
+            press(&mut state, 'k');
+            check_panes(&state, Color::Yellow, Color::DarkGray);
         }
     }
 

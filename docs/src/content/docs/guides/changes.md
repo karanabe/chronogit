@@ -10,13 +10,13 @@ Run `chronogit` in the repository or press `Space 1`. **Changes** compares the i
 
 ## Read a file
 
-1. Select a path in **Unstaged changes** with `j` or `k`. At 110 columns or wider, its diff appears on the right.
-2. Press `Enter` to enlarge the diff at any width. `+` marks an addition and `-` a removal. The two number columns show the old and new line numbers.
+1. Use `j` or `k` to select a file in the top pane, **Unstaged changes**. Its diff appears below.
+2. Press `Enter` to enlarge the diff. `+` marks an addition and `-` a removal. The two number columns show the old and new line numbers.
 3. Move between blocks of changes with `]c` and `[c`. Use `Space w` to wrap long lines.
 4. On an added line, press `Space v` to see the surrounding file on disk. In **changes** mode, deleted lines appear alongside the new text. `Space d` switches to **new state**, which hides them. Press it again to compare.
 5. Press `q` to return to the enlarged diff and `q` again to select another file.
 
-To scroll the preview without enlarging it, move into it with `Ctrl-j` and back with `Ctrl-k`. At 80–109 columns this also switches the visible pane.
+To scroll the diff without enlarging it, press `Ctrl-j` to focus the bottom pane. Press `Ctrl-k` to return to the file list.
 
 ## Check what is missing
 

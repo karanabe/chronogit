@@ -146,11 +146,7 @@ fn content_area(state: &AppState) -> Rect {
             Rect::new(1, 1, screen.width - 2, screen.height - 3)
         }
         _ => {
-            let panes = crate::layout::main_panes(
-                crate::layout::main_area(screen),
-                state.view,
-                state.focus,
-            );
+            let panes = crate::layout::main_panes(crate::layout::main_area(screen), state.view);
             panes[match state.focus {
                 FocusedPane::Primary => 0,
                 FocusedPane::Secondary => 1,

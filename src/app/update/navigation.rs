@@ -221,7 +221,7 @@ fn focused_viewport_dimensions(state: &AppState) -> (usize, usize) {
                 .split(popup)[1]
         }
         _ => {
-            let panes = main_panes(main_area(screen), state.view, state.focus);
+            let panes = main_panes(main_area(screen), state.view);
             match state.focus {
                 FocusedPane::Primary => panes[0],
                 FocusedPane::Secondary if state.view == AppView::Code => panes[0],

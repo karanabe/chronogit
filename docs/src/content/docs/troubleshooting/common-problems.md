@@ -37,7 +37,7 @@ If the second command shows the edit, it is staged. If it was committed, open Hi
 | Symptom | Try this |
 | --- | --- |
 | Size warning | Enlarge the terminal to at least 80 × 24. `Q` and `Ctrl-C` still quit. |
-| Only one pane in Changes | Below 110 columns, `Ctrl-j` shows the diff and `Ctrl-k` the files. |
+| An enlarged diff covers the file list in Changes | Press `q` to return to the file list and diff preview. |
 | `Ctrl-h` behaves like Backspace | Use `Ctrl-k` or `Ctrl-w k`. Some terminals send identical bytes. |
 | Letters appear in Search | `Esc` cancels input. `Enter` selects Results, then a second `Enter` opens the file. |
 | `Esc` hides highlights but leaves a window open | Press it again or use `q`. `n` resumes the previous search. |
