@@ -53,9 +53,9 @@ when adding or splitting modules.
 
 The terminal event loop translates input into actions. `KeyMapper` uses
 `vim_navigation::MotionState`; `app::vim` converts ChronoGit coordinates to
-`vim_navigation::Cursor` and `Viewport`. Updating application
-state may produce a typed Git effect, which is executed asynchronously and
-returned as an event before the next render:
+`vim_navigation::Cursor` and `Viewport`. Updating application state may produce
+a typed Git effect. The executor runs it asynchronously and returns an event
+to the terminal loop.
 
 ```text
 crossterm event -> key map -> AppState update -> AppEffect + RequestId
@@ -67,6 +67,14 @@ crossterm event -> key map -> AppState update -> AppEffect + RequestId
                                                       ^                     |
                                                       `------ Event <-------`
 ```
+
+Within the reducer, [navigation.rs](src/app/update/navigation.rs) resolves the
+active overlay before the focused pane. [list.rs](src/app/update/list.rs)
+keeps each selection paired with its loaded rows and requests previews when
+the selected item changes. [document.rs](src/app/update/document.rs) shares
+cursor and viewport updates between Vim motions and search. The full-file
+viewer delegates conversion from source lines to annotated display rows to
+[source_view.rs](src/app/source_view.rs).
 
 `src/domain` remains independent of process and terminal I/O. `src/git` is the
 only layer allowed to invoke Git, `src/lsp` owns optional language-server

@@ -30,7 +30,7 @@ Repository searches include tracked and non-ignored untracked files. Content sea
 |  crates/.../Cargo.toml
 ```
 
-`Ctrl-j` also accepts the query. An empty file query lists all paths after `Enter`. An empty content query finds nothing. `Esc` cancels.
+`Ctrl-j` also accepts the query. In **Results**, `h` and `l` leave the pane behind the search window unchanged. An empty file query lists all paths after `Enter`. An empty content query finds nothing. `Esc` cancels.
 
 ## Compare the file on disk with its history
 

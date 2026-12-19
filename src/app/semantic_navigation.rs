@@ -1,8 +1,9 @@
 //! Reducer policy for semantic requests, candidates, jumps, and jump history.
 
 use crate::app::model::NavigationOrigin;
+use crate::app::update::code_content_active;
 use crate::app::{
-    Action, AppEffect, AppState, AppView, ErrorNotice, Event, FocusedPane, HorizontalDirection,
+    Action, AppEffect, AppState, AppView, ErrorNotice, Event, GitEffect, HorizontalDirection,
     JumpHistory, LoadState, LspEffect, MarkJumpTarget, Overlay, VimMotionKind,
 };
 use crate::domain::{NavigationTarget, RepositoryLocation, SemanticNavigationKind, SourcePosition};
@@ -70,6 +71,9 @@ fn jump_list(state: &mut AppState, direction: JumpListDirection, count: usize) -
         && let Some(origin) = origin
     {
         reveal_origin(state, origin)
+            .into_iter()
+            .map(AppEffect::from)
+            .collect()
     } else {
         Vec::new()
     }
@@ -599,9 +603,12 @@ fn jump_to_repository(state: &mut AppState, location: RepositoryLocation) -> Vec
 
 fn go_back(state: &mut AppState) -> Vec<AppEffect> {
     jump_to_previous(state, MarkJumpTarget::Exact)
+        .into_iter()
+        .map(AppEffect::from)
+        .collect()
 }
 
-pub(crate) fn jump_to_previous(state: &mut AppState, target: MarkJumpTarget) -> Vec<AppEffect> {
+pub(crate) fn jump_to_previous(state: &mut AppState, target: MarkJumpTarget) -> Vec<GitEffect> {
     let Some(origin) = state.semantic_navigation.back_stack.pop_back() else {
         state.notice = Some(ErrorNotice::new("No earlier jump location."));
         return Vec::new();
@@ -626,6 +633,9 @@ fn go_forward(state: &mut AppState) -> Vec<AppEffect> {
         push_bounded(&mut state.semantic_navigation.back_stack, current);
     }
     reveal_origin(state, origin)
+        .into_iter()
+        .map(AppEffect::from)
+        .collect()
 }
 
 pub(crate) fn current_origin(state: &AppState) -> Option<NavigationOrigin> {
@@ -677,7 +687,7 @@ pub(crate) fn jump_to_mark(
     origin: NavigationOrigin,
     target: MarkJumpTarget,
     history: JumpHistory,
-) -> Vec<AppEffect> {
+) -> Vec<GitEffect> {
     let current = current_origin(state);
     let mut origin = origin;
     if target.is_linewise() {
@@ -693,18 +703,13 @@ pub(crate) fn jump_to_mark(
     effects
 }
 
-fn reveal_origin(state: &mut AppState, origin: NavigationOrigin) -> Vec<AppEffect> {
+fn reveal_origin(state: &mut AppState, origin: NavigationOrigin) -> Vec<GitEffect> {
     state.view = AppView::Code;
     let effects = crate::app::code_view::reveal_location(state, origin.path, origin.cursor);
     state.code_view.viewport_vertical = origin.viewport_vertical;
     state.code_view.viewport_horizontal = origin.viewport_horizontal;
     state.notice = None;
-    effects.into_iter().map(AppEffect::from).collect()
-}
-
-fn code_content_active(state: &AppState) -> bool {
-    state.view == AppView::Code
-        && (state.focus == FocusedPane::Diff || state.overlay == Overlay::CodeContent)
+    effects
 }
 
 #[cfg(test)]
@@ -766,6 +771,23 @@ mod tests {
         );
         state.code_view.content = LoadState::Ready(FileDocument::exact_text("fn main() {}\n"));
         state
+    }
+
+    #[test]
+    fn covered_code_does_not_receive_marks_or_language_server_requests() {
+        let mut state = state();
+        for overlay in [Overlay::Help, Overlay::FullFile, Overlay::RepositorySearch] {
+            state.overlay = overlay;
+            for action in [
+                Action::SetVimMark('a'),
+                Action::ToggleLspHover,
+                Action::GoToSemanticTarget(SemanticNavigationKind::Definition),
+            ] {
+                assert!(state.handle_app_action(action).is_empty());
+                assert_eq!(state.overlay, overlay);
+                assert!(state.vim_marks.is_empty());
+            }
+        }
     }
 
     #[test]

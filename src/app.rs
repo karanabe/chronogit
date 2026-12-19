@@ -33,8 +33,8 @@ pub use model::{
     LoadState, LspAvailability, Overlay, RepositorySearchKind, RequestId, VisibleTreeEntry,
 };
 pub(crate) use model::{
-    CodeEntryKind, CursorColumnPolicy, FullFileDeletion, FullFileMode, HistoryContinuation,
-    HistoryPreview, HorizontalDirection, SourceDiffContext, VerticalEdge, VisibleCodeEntry,
+    CodeEntryKind, FullFileDeletion, FullFileMode, HistoryContinuation, HistoryPreview,
+    HorizontalDirection, SourceDiffContext, VisibleCodeEntry,
 };
 pub use search::SearchDirection;
 pub(crate) use search::{SearchScope, SearchState};

@@ -43,31 +43,32 @@ impl SearchScope {
     }
 }
 
-#[derive(Clone, Copy)]
-enum CaseSensitivity {
-    Sensitive,
-    Insensitive,
+enum Pattern<'a> {
+    Sensitive(&'a str),
+    Folded(String),
 }
 
-impl CaseSensitivity {
-    fn for_query(query: &str) -> Self {
+impl<'a> Pattern<'a> {
+    fn new(query: &'a str) -> Self {
         if query.chars().any(char::is_uppercase) {
-            Self::Sensitive
+            Self::Sensitive(query)
         } else {
-            Self::Insensitive
+            Self::Folded(query.to_lowercase())
         }
     }
-}
 
-#[derive(Clone, Copy)]
-enum AnchorInclusion {
-    Include,
-    Exclude,
-}
-
-impl AnchorInclusion {
-    const fn includes_anchor(self) -> bool {
-        matches!(self, Self::Include)
+    fn matches(&self, value: &str) -> Vec<(usize, usize)> {
+        match self {
+            Self::Sensitive(query) => overlapping_matches(value, query),
+            Self::Folded(query) if value.is_ascii() => {
+                if value.bytes().any(|byte| byte.is_ascii_uppercase()) {
+                    overlapping_matches(&value.to_ascii_lowercase(), query)
+                } else {
+                    overlapping_matches(value, query)
+                }
+            }
+            Self::Folded(query) => unicode_matches(value, query),
+        }
     }
 }
 
@@ -197,11 +198,6 @@ impl SearchState {
         self.current.map(|index| index.saturating_add(1))
     }
 
-    pub(crate) fn current_line(&self) -> Option<usize> {
-        self.current
-            .and_then(|index| self.matches.get(index).map(|found| found.line))
-    }
-
     pub(crate) fn current_position(&self) -> Option<SourcePosition> {
         self.current
             .and_then(|index| self.matches.get(index).copied())
@@ -235,35 +231,6 @@ impl SearchState {
             })
     }
 
-    pub(crate) fn confirm<'a>(
-        &mut self,
-        values: impl IntoIterator<Item = &'a str>,
-        anchor: usize,
-    ) -> Option<usize> {
-        let prompt = self.prompt.take()?;
-        self.direction = prompt.direction;
-        if !prompt.input.is_empty() {
-            self.query = prompt.input;
-            self.scope = SearchScope::Substring;
-        }
-        self.matches = matching_positions(values, &self.query, self.scope);
-        self.current = select_match(
-            &self.matches,
-            (
-                anchor,
-                if self.direction == SearchDirection::Backward {
-                    usize::MAX
-                } else {
-                    0
-                },
-            ),
-            self.direction,
-            AnchorInclusion::Include,
-        );
-        self.highlight_visibility = HighlightVisibility::from_selection(self.current);
-        self.current_line()
-    }
-
     pub(crate) fn confirm_position<'a>(
         &mut self,
         values: impl IntoIterator<Item = &'a str>,
@@ -275,32 +242,7 @@ impl SearchState {
             self.query = prompt.input;
             self.scope = SearchScope::Substring;
         }
-        self.matches = matching_positions(values, &self.query, self.scope);
-        self.current = select_match(
-            &self.matches,
-            (
-                usize::try_from(anchor.line()).unwrap_or(usize::MAX),
-                anchor.byte_column(),
-            ),
-            self.direction,
-            AnchorInclusion::Exclude,
-        );
-        self.highlight_visibility = HighlightVisibility::from_selection(self.current);
-        self.current_position()
-    }
-
-    pub(crate) fn select_next(&mut self, direction: SearchDirection) -> Option<usize> {
-        self.select_next_position(direction, 1)
-            .map(|position| usize::try_from(position.line()).unwrap_or(usize::MAX))
-    }
-
-    pub(crate) fn select_next_position(
-        &mut self,
-        direction: SearchDirection,
-        count: usize,
-    ) -> Option<SourcePosition> {
-        let anchor = self.current_position().unwrap_or(SourcePosition::new(0, 0));
-        self.select_from(anchor, direction, count)
+        self.repeat_position(values, anchor, self.direction, 1)
     }
 
     pub(crate) fn repeat_position<'a>(
@@ -324,7 +266,7 @@ impl SearchState {
             usize::try_from(anchor.line()).unwrap_or(usize::MAX),
             anchor.byte_column(),
         );
-        self.current = select_match(&self.matches, anchor, direction, AnchorInclusion::Exclude);
+        self.current = select_match(&self.matches, anchor, direction);
         if let Some(first) = self.current {
             let len = self.matches.len();
             let offset = count.max(1).saturating_sub(1) % len;
@@ -337,7 +279,26 @@ impl SearchState {
         self.current_position()
     }
 
-    pub(crate) fn search_word<'a>(
+    pub(super) fn word_at_cursor(
+        &mut self,
+        lines: &[&str],
+        anchor: SourcePosition,
+        scope: SearchScope,
+        direction: SearchDirection,
+        count: usize,
+    ) -> Option<SourcePosition> {
+        let (word, column) = word_at_or_after(lines, anchor)?;
+        self.search_word(
+            lines.iter().copied(),
+            word,
+            scope,
+            SourcePosition::new(anchor.line(), column),
+            direction,
+            count,
+        )
+    }
+
+    fn search_word<'a>(
         &mut self,
         values: impl IntoIterator<Item = &'a str>,
         query: &str,
@@ -350,8 +311,7 @@ impl SearchState {
         query.clone_into(&mut self.query);
         self.direction = direction;
         self.scope = scope;
-        self.matches = matching_positions(values, query, scope);
-        self.select_from(anchor, direction, count)
+        self.repeat_position(values, anchor, direction, count)
     }
 }
 
@@ -371,12 +331,13 @@ fn matching_positions<'a>(
     if query.is_empty() {
         return Vec::new();
     }
-    let case_sensitivity = CaseSensitivity::for_query(query);
+    let pattern = Pattern::new(query);
     values
         .into_iter()
         .enumerate()
         .flat_map(|(line, value)| {
-            match_starts(value, query, case_sensitivity)
+            pattern
+                .matches(value)
                 .into_iter()
                 .filter(move |(start, end)| {
                     !scope.requires_word_boundaries() || is_whole_word(value, *start, *end)
@@ -390,18 +351,9 @@ fn matching_positions<'a>(
         .collect()
 }
 
-fn match_starts(
-    value: &str,
-    query: &str,
-    case_sensitivity: CaseSensitivity,
-) -> Vec<(usize, usize)> {
-    if matches!(case_sensitivity, CaseSensitivity::Sensitive) {
-        return overlapping_matches(value, query);
-    }
-    let folded_query = query.to_lowercase();
-    if value.is_ascii() {
-        return overlapping_matches(&value.to_ascii_lowercase(), &folded_query);
-    }
+// Case conversion can change byte length. Translate match boundaries back to
+// the original line before highlighting or moving the cursor.
+fn unicode_matches(value: &str, folded_query: &str) -> Vec<(usize, usize)> {
     let mut folded = String::with_capacity(value.len());
     let mut boundaries = Vec::new();
     for (byte, character) in value.char_indices() {
@@ -409,7 +361,7 @@ fn match_starts(
         folded.extend(character.to_lowercase());
     }
     boundaries.push((folded.len(), value.len()));
-    overlapping_matches(&folded, &folded_query)
+    overlapping_matches(&folded, folded_query)
         .into_iter()
         .filter_map(|(start, end)| {
             let start = boundaries
@@ -444,6 +396,36 @@ fn is_whole_word(value: &str, start: usize, end: usize) -> bool {
         && after.is_none_or(|character| !is_keyword(character))
 }
 
+fn word_at_or_after<'a>(lines: &[&'a str], position: SourcePosition) -> Option<(&'a str, usize)> {
+    let line = lines.get(usize::try_from(position.line()).ok()?)?;
+    let mut requested = position.byte_column().min(line.len());
+    while !line.is_char_boundary(requested) {
+        requested = requested.saturating_sub(1);
+    }
+    let rest = &line[requested..];
+    if let Some(offset) = rest.find(is_keyword) {
+        return Some(token_at(line, requested + offset, is_keyword));
+    }
+    let nonblank = |character: char| !character.is_whitespace();
+    let offset = rest.find(nonblank)?;
+    Some(token_at(line, requested + offset, nonblank))
+}
+
+fn token_at(line: &str, found: usize, belongs: impl Fn(char) -> bool) -> (&str, usize) {
+    let mut start = found;
+    for (column, character) in line[..found].char_indices().rev() {
+        if !belongs(character) {
+            break;
+        }
+        start = column;
+    }
+    let end = line[start..]
+        .char_indices()
+        .find(|(_, character)| !belongs(*character))
+        .map_or(line.len(), |(offset, _)| start.saturating_add(offset));
+    (&line[start..end], start)
+}
+
 fn is_keyword(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
@@ -452,40 +434,26 @@ fn select_match(
     matches: &[SearchMatch],
     anchor: (usize, usize),
     direction: SearchDirection,
-    anchor_inclusion: AnchorInclusion,
 ) -> Option<usize> {
-    if matches.is_empty() {
-        return None;
-    }
-    match direction {
-        SearchDirection::Forward => matches
-            .iter()
-            .position(|found| {
-                let found = (found.line, found.byte_column);
-                if anchor_inclusion.includes_anchor() {
-                    found >= anchor
-                } else {
-                    found > anchor
-                }
-            })
-            .or(Some(0)),
+    let last = matches.len().checked_sub(1)?;
+    // Matches are ordered by (line, byte column). Skip a match exactly
+    // under the cursor in either direction and wrap at the boundary.
+    Some(match direction {
+        SearchDirection::Forward => {
+            matches.partition_point(|found| (found.line, found.byte_column) <= anchor)
+                % matches.len()
+        }
         SearchDirection::Backward => matches
-            .iter()
-            .rposition(|found| {
-                let found = (found.line, found.byte_column);
-                if anchor_inclusion.includes_anchor() {
-                    found <= anchor
-                } else {
-                    found < anchor
-                }
-            })
-            .or_else(|| matches.len().checked_sub(1)),
-    }
+            .partition_point(|found| (found.line, found.byte_column) < anchor)
+            .checked_sub(1)
+            .unwrap_or(last),
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CaseSensitivity, SearchDirection, SearchScope, SearchState, matching_indices};
+    use super::{Pattern, SearchDirection, SearchScope, SearchState, matching_indices};
+    use crate::domain::SourcePosition;
 
     #[test]
     fn matching_is_case_insensitive_unless_the_query_contains_uppercase() {
@@ -507,6 +475,18 @@ mod tests {
     }
 
     #[test]
+    fn star_search_word_selection_falls_back_to_the_nearest_nonblank_word() {
+        assert_eq!(
+            super::word_at_or_after(&["foo -> bar"], SourcePosition::new(0, 4)),
+            Some(("bar", 7))
+        );
+        assert_eq!(
+            super::word_at_or_after(&["foo ---"], SourcePosition::new(0, 4)),
+            Some(("---", 4))
+        );
+    }
+
+    #[test]
     fn forward_and_backward_search_wrap_and_repeat() {
         let values = ["zero", "match one", "two", "match three"];
         let mut search = SearchState::new();
@@ -514,9 +494,28 @@ mod tests {
         for character in "match".chars() {
             search.push(character);
         }
-        assert_eq!(search.confirm(values, 2), Some(3));
-        assert_eq!(search.select_next(SearchDirection::Forward), Some(1));
-        assert_eq!(search.select_next(SearchDirection::Backward), Some(3));
+        assert_eq!(
+            search.confirm_position(values, SourcePosition::new(2, 0)),
+            Some(SourcePosition::new(3, 0))
+        );
+        assert_eq!(
+            search.repeat_position(
+                values,
+                SourcePosition::new(3, 0),
+                SearchDirection::Forward,
+                1
+            ),
+            Some(SourcePosition::new(1, 0))
+        );
+        assert_eq!(
+            search.repeat_position(
+                values,
+                SourcePosition::new(1, 0),
+                SearchDirection::Backward,
+                1
+            ),
+            Some(SourcePosition::new(3, 0))
+        );
     }
 
     #[test]
@@ -527,9 +526,15 @@ mod tests {
         for character in "hit".chars() {
             search.push(character);
         }
-        assert_eq!(search.confirm(values, 0), Some(0));
+        assert_eq!(
+            search.confirm_position(values, SourcePosition::new(0, 0)),
+            Some(SourcePosition::new(0, 6))
+        );
         search.begin(SearchDirection::Backward);
-        assert_eq!(search.confirm(values, 1), Some(1));
+        assert_eq!(
+            search.confirm_position(values, SourcePosition::new(1, 10)),
+            Some(SourcePosition::new(1, 7))
+        );
         assert_eq!(search.query(), "hit");
     }
 
@@ -570,14 +575,14 @@ mod tests {
             search.push(character);
         }
         assert_eq!(
-            search.confirm_position(values, crate::domain::SourcePosition::new(0, 0)),
-            Some(crate::domain::SourcePosition::new(0, 4))
+            search.confirm_position(values, SourcePosition::new(0, 0)),
+            Some(SourcePosition::new(0, 4))
         );
 
         search.begin(SearchDirection::Backward);
         assert_eq!(
-            search.confirm_position(values, crate::domain::SourcePosition::new(0, 4)),
-            Some(crate::domain::SourcePosition::new(0, 0))
+            search.confirm_position(values, SourcePosition::new(0, 4)),
+            Some(SourcePosition::new(0, 0))
         );
     }
 
@@ -589,47 +594,35 @@ mod tests {
                 ["cat cat cat"],
                 "cat",
                 SearchScope::WholeWord,
-                crate::domain::SourcePosition::new(0, 0),
+                SourcePosition::new(0, 0),
                 SearchDirection::Forward,
                 usize::MAX
             ),
-            Some(crate::domain::SourcePosition::new(0, (usize::MAX % 3) * 4))
+            Some(SourcePosition::new(0, (usize::MAX % 3) * 4))
         );
         assert_eq!(
             search.repeat_position(
                 ["cat cat cat"],
-                crate::domain::SourcePosition::new(0, 0),
+                SourcePosition::new(0, 0),
                 SearchDirection::Backward,
                 usize::MAX
             ),
-            Some(crate::domain::SourcePosition::new(
-                0,
-                ((3 - usize::MAX % 3) % 3) * 4
-            ))
+            Some(SourcePosition::new(0, ((3 - usize::MAX % 3) % 3) * 4))
         );
     }
 
     #[test]
     fn smart_case_matches_keep_unicode_offsets_and_overlapping_hits() {
         assert_eq!(
-            super::match_starts("界İ cat CAT", "cat", CaseSensitivity::Insensitive,),
+            Pattern::new("cat").matches("界İ cat CAT"),
             vec![(6, 9), (10, 13)]
         );
-        assert_eq!(
-            super::match_starts("İi", "i\u{307}", CaseSensitivity::Insensitive),
-            vec![(0, 2)]
-        );
-        assert_eq!(
-            super::match_starts("aaa", "aa", CaseSensitivity::Insensitive),
-            vec![(0, 2), (1, 3)]
-        );
-        assert_eq!(
-            super::match_starts("AAA", "AA", CaseSensitivity::Sensitive),
-            vec![(0, 2), (1, 3)]
-        );
+        assert_eq!(Pattern::new("i\u{307}").matches("İi"), vec![(0, 2)]);
+        assert_eq!(Pattern::new("aa").matches("aaa"), vec![(0, 2), (1, 3)]);
+        assert_eq!(Pattern::new("AA").matches("AAA"), vec![(0, 2), (1, 3)]);
         let line = "a".repeat(100_000);
         let query = format!("{}b", "a".repeat(1_000));
-        assert!(super::match_starts(&line, &query, CaseSensitivity::Insensitive).is_empty());
+        assert!(Pattern::new(&query).matches(&line).is_empty());
     }
 
     #[test]
@@ -641,15 +634,20 @@ mod tests {
                 values,
                 "cat",
                 SearchScope::WholeWord,
-                crate::domain::SourcePosition::new(0, 0),
+                SourcePosition::new(0, 0),
                 SearchDirection::Forward,
                 1,
             ),
-            Some(crate::domain::SourcePosition::new(0, 16))
+            Some(SourcePosition::new(0, 16))
         );
         assert_eq!(
-            search.select_next_position(SearchDirection::Forward, 1),
-            Some(crate::domain::SourcePosition::new(1, 0))
+            search.repeat_position(
+                values,
+                SourcePosition::new(0, 16),
+                SearchDirection::Forward,
+                1
+            ),
+            Some(SourcePosition::new(1, 0))
         );
 
         assert_eq!(
@@ -657,11 +655,11 @@ mod tests {
                 values,
                 "cat",
                 SearchScope::Substring,
-                crate::domain::SourcePosition::new(0, 0),
+                SourcePosition::new(0, 0),
                 SearchDirection::Forward,
                 1,
             ),
-            Some(crate::domain::SourcePosition::new(0, 7))
+            Some(SourcePosition::new(0, 7))
         );
     }
 }

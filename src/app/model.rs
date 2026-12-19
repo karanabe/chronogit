@@ -14,18 +14,6 @@ const MAX_DIFF_CACHE_ENTRIES: usize = 16;
 const MAX_DIFF_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum VerticalEdge {
-    Top,
-    Bottom,
-}
-
-impl VerticalEdge {
-    pub(crate) const fn is_bottom(self) -> bool {
-        matches!(self, Self::Bottom)
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HorizontalDirection {
     Left,
     Right,
@@ -34,18 +22,6 @@ pub(crate) enum HorizontalDirection {
 impl HorizontalDirection {
     pub(crate) const fn is_right(self) -> bool {
         matches!(self, Self::Right)
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum CursorColumnPolicy {
-    Preserve,
-    Reset,
-}
-
-impl CursorColumnPolicy {
-    pub(crate) const fn resets_column(self) -> bool {
-        matches!(self, Self::Reset)
     }
 }
 
@@ -253,6 +229,13 @@ pub enum LoadState<T> {
 }
 
 impl<T> LoadState<T> {
+    pub(super) fn ready(&self) -> Option<&T> {
+        match self {
+            Self::Ready(value) => Some(value),
+            _ => None,
+        }
+    }
+
     /// Returns the current request identifier only while loading.
     #[must_use]
     pub fn loading_request(&self) -> Option<RequestId> {
@@ -440,6 +423,16 @@ pub(crate) struct MessageState {
     pub(crate) desired_display_column: Option<usize>,
     pub(crate) viewport_vertical: usize,
     pub(crate) horizontal: usize,
+}
+
+impl MessageState {
+    pub(super) fn reset_position(&mut self) {
+        self.scroll = 0;
+        self.byte_column = 0;
+        self.desired_display_column = None;
+        self.viewport_vertical = 0;
+        self.horizontal = 0;
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1033,28 +1026,18 @@ impl AppState {
     }
 
     fn dispatch_app_action(&mut self, action: Action) -> Vec<AppEffect> {
-        if action == Action::OpenBranches || self.branch_picker.is_some() {
-            return self
-                .handle_action(action)
-                .into_iter()
-                .map(AppEffect::from)
-                .collect();
+        // Global exit and the branch picker take precedence over all overlays.
+        if !matches!(action, Action::Quit | Action::OpenBranches)
+            && self.branch_picker.is_none()
+            && let Some(effects) = crate::app::semantic_navigation::apply_action(self, action)
+                .or_else(|| crate::app::source_view::apply_action(self, action))
+        {
+            return effects;
         }
-        // Exit is application-wide, including while an LSP modal owns input.
-        if action == Action::Quit {
-            self.should_quit = true;
-            return Vec::new();
-        }
-        if let Some(effects) = crate::app::semantic_navigation::apply_action(self, action) {
-            effects
-        } else if let Some(effects) = crate::app::source_view::apply_action(self, action) {
-            effects
-        } else {
-            self.handle_action(action)
-                .into_iter()
-                .map(AppEffect::from)
-                .collect()
-        }
+        crate::app::update::apply_action(self, action)
+            .into_iter()
+            .map(AppEffect::from)
+            .collect()
     }
 
     /// Applies an asynchronous completion and returns follow-up repository work.
@@ -1083,8 +1066,7 @@ impl AppState {
             Event::FullFileLoaded { .. } => {
                 crate::app::source_view::apply_event(self, event).unwrap_or_default()
             }
-            event => self
-                .handle_event(event)
+            event => crate::app::update::apply_event(self, event)
                 .into_iter()
                 .map(AppEffect::from)
                 .collect(),

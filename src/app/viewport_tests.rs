@@ -387,6 +387,122 @@ fn searches_reveal_context_in_diff_source_and_full_source() {
 }
 
 #[test]
+fn repository_results_keep_horizontal_motion_out_of_hidden_panes() {
+    let mut state = fixture(AppView::History, FocusedPane::Secondary, 140, 40);
+    state.overlay = Overlay::RepositorySearch;
+    for key in ["h", "l"] {
+        assert!(keys(&mut state, key).is_empty());
+        assert_eq!(state.focus, FocusedPane::Secondary);
+        assert_eq!(state.history_preview, HistoryPreview::Diff);
+        assert_eq!(state.overlay, Overlay::RepositorySearch);
+    }
+    keys(&mut state, "j");
+    assert_eq!(state.repository_search.selection.index(), Some(41));
+    assert_eq!(state.file_selection.index(), Some(40));
+}
+
+#[test]
+fn full_file_overlay_owns_horizontal_motion_over_a_focused_code_pane() {
+    let mut state = fixture(AppView::Code, FocusedPane::Diff, 100, 30);
+    state.overlay = Overlay::FullFile;
+    state.full_file.content = LoadState::Ready(FileDocument::exact_text("日本語"));
+    state.handle_app_action(Action::MoveCursorRight);
+    assert_eq!(state.full_file.cursor, SourcePosition::new(0, 3));
+    assert_eq!(state.code_view.cursor, SourcePosition::default());
+    state.handle_app_action(Action::MoveCursorLeft);
+    assert_eq!(state.full_file.cursor, SourcePosition::default());
+}
+
+#[test]
+fn file_history_routes_motion_and_search_to_the_frontmost_document() {
+    let mut state = fixture(AppView::FileHistory, FocusedPane::Diff, 100, 30);
+    state.file_view.mode = model::FileViewMode::HistoryDiff;
+    keys(&mut state, "4j");
+    assert_eq!(state.diff.vertical, 4);
+    assert_eq!(state.file_view.vertical, 0);
+
+    state.overlay = Overlay::FileContent;
+    state.handle_app_action(Action::MoveBottom);
+    assert_eq!(state.file_view.vertical, 99);
+    state.handle_app_action(Action::StartSearch(SearchDirection::Forward));
+    for character in "row-007".chars() {
+        state.handle_app_action(Action::InsertSearch(character));
+    }
+    state.handle_app_action(Action::ConfirmSearch);
+    assert_eq!(state.file_view.vertical, 7);
+    assert_eq!(state.diff.vertical, 4);
+
+    state.handle_app_action(Action::CloseOverlay);
+    state.handle_app_action(Action::NextMatch);
+    assert_eq!(state.diff.vertical, 7);
+    assert_eq!(state.file_view.vertical, 7);
+}
+
+#[test]
+fn truncation_notice_is_navigable_but_excluded_from_document_search() {
+    for overlay in [
+        Overlay::Diff,
+        Overlay::CodeContent,
+        Overlay::FileContent,
+        Overlay::FullFile,
+    ] {
+        let mut state = fixture(AppView::Code, FocusedPane::Primary, 100, 30);
+        state.overlay = overlay;
+        let text = FileDocument::truncated_text(vec!["first".into(), "second".into()]);
+        state.code_view.content = LoadState::Ready(text.clone());
+        state.file_view.content = LoadState::Ready(text.clone());
+        state.full_file.content = LoadState::Ready(text);
+        state.diff.content = LoadState::Ready(DiffDocument::Truncated {
+            lines: ["first", "second"]
+                .map(|line| DiffLine::new(DiffLineKind::Context, None, None, line.to_owned()))
+                .into(),
+            bytes: 12,
+        });
+        keys(&mut state, "G");
+        let row = match overlay {
+            Overlay::Diff => state.diff.vertical,
+            Overlay::CodeContent => state.code_view.cursor.line() as usize,
+            Overlay::FileContent => state.file_view.vertical,
+            Overlay::FullFile => state.full_file.cursor.line() as usize,
+            _ => unreachable!(),
+        };
+        assert_eq!(row, 2, "{overlay:?}");
+        state.handle_app_action(Action::StartSearch(SearchDirection::Forward));
+        for character in "truncated".chars() {
+            state.handle_app_action(Action::InsertSearch(character));
+        }
+        state.handle_app_action(Action::ConfirmSearch);
+        assert_eq!(state.search.match_count(), 0, "{overlay:?}");
+    }
+}
+
+#[test]
+fn moving_in_a_file_list_only_requests_a_diff_when_selection_changes() {
+    for (view, focus) in [
+        (AppView::History, FocusedPane::Secondary),
+        (AppView::GraphDetails, FocusedPane::Secondary),
+        (AppView::CommitDetails, FocusedPane::Diff),
+    ] {
+        let mut state = fixture(view, focus, 100, 30);
+        for (action, index) in [
+            (Action::MoveDown, 41),
+            (Action::MoveTop, 0),
+            (Action::MoveBottom, 99),
+        ] {
+            let effects = state.handle_app_action(action);
+            assert_eq!(state.file_selection.index(), Some(index));
+            assert!(matches!(
+                effects.as_slice(),
+                [AppEffect::Git(GitEffect::LoadDiff { target: crate::domain::DiffTarget::Commit { path: selected, .. }, .. })]
+                if selected == &path(index)
+            ));
+        }
+        assert!(state.handle_app_action(Action::MoveBottom).is_empty());
+        assert!(keys(&mut state, "j").is_empty());
+    }
+}
+
+#[test]
 fn appending_commits_and_refreshing_files_preserve_deliberate_placement() {
     let mut state = fixture(AppView::History, FocusedPane::Primary, 140, 40);
     state.history_page.continuation = HistoryContinuation::Available;

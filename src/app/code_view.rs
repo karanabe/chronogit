@@ -3,13 +3,11 @@
 use std::collections::BTreeMap;
 
 use crate::app::{
-    Action, AppState, CodeEntryKind, CursorColumnPolicy, ErrorNotice, FALLBACK_HALF_PAGE_LINES,
-    GitEffect, HORIZONTAL_SCROLL_COLUMNS, HorizontalDirection, LoadState, Overlay,
-    PAGE_OVERLAP_LINES, VerticalEdge, VimMotion, VimMotionKind, VisibleCodeEntry,
+    AppState, CodeEntryKind, ErrorNotice, GitEffect, HorizontalDirection, LoadState, Overlay,
+    VisibleCodeEntry, vim,
 };
 use crate::domain::{FileDocument, LineNumber, RepoPath, SourcePosition};
 use crate::git::GitError;
-use crate::layout::SOURCE_GUTTER_COLUMNS;
 
 pub(crate) fn request_tree(state: &mut AppState) -> Vec<GitEffect> {
     let request_id = state.request_id();
@@ -62,35 +60,13 @@ pub(crate) fn file_loaded(
         Ok(document) => LoadState::Ready(document),
         Err(error) => LoadState::Failed(ErrorNotice::new(error.to_string())),
     };
-    clamp_cursor(state);
+    let code = &mut state.code_view;
+    let row = usize::try_from(code.cursor.line()).unwrap_or(usize::MAX);
+    code.cursor = vim::file_position(&code.content, row, code.cursor.byte_column());
+    code.viewport_vertical = code
+        .viewport_vertical
+        .min(usize::try_from(code.cursor.line()).unwrap_or(usize::MAX));
     Vec::new()
-}
-
-pub(crate) fn move_selection(state: &mut AppState, delta: isize) -> Vec<GitEffect> {
-    let changed = match &state.code_view.visible {
-        LoadState::Ready(entries) => state.code_view.selection.move_by(delta, entries.len()),
-        LoadState::Idle | LoadState::Loading { .. } | LoadState::Failed(_) => false,
-    };
-    if changed {
-        preview_selected_file(state)
-    } else {
-        Vec::new()
-    }
-}
-
-pub(crate) fn move_to_edge(state: &mut AppState, edge: VerticalEdge) -> Vec<GitEffect> {
-    let changed = match &state.code_view.visible {
-        LoadState::Ready(entries) if edge.is_bottom() => {
-            state.code_view.selection.bottom(entries.len())
-        }
-        LoadState::Ready(entries) => state.code_view.selection.top(entries.len()),
-        LoadState::Idle | LoadState::Loading { .. } | LoadState::Failed(_) => false,
-    };
-    if changed {
-        preview_selected_file(state)
-    } else {
-        Vec::new()
-    }
 }
 
 pub(crate) fn activate_tree(state: &mut AppState) -> Vec<GitEffect> {
@@ -128,77 +104,6 @@ pub(crate) fn open_content(state: &mut AppState) {
     }
 }
 
-pub(crate) fn content_action(state: &mut AppState, action: Action) -> Vec<GitEffect> {
-    match action {
-        Action::CloseOverlay | Action::Activate => {
-            state.overlay = Overlay::None;
-            state.search.clear();
-        }
-        Action::MoveUp => move_content_cursor(state, -1),
-        Action::MoveDown => move_content_cursor(state, 1),
-        Action::MoveTop => set_cursor_line(state, 0, CursorColumnPolicy::Preserve),
-        Action::MoveBottom => {
-            set_cursor_line(state, last_line(state), CursorColumnPolicy::Preserve);
-        }
-        Action::HalfPageUp => move_content_cursor(state, -FALLBACK_HALF_PAGE_LINES),
-        Action::HalfPageDown => move_content_cursor(state, FALLBACK_HALF_PAGE_LINES),
-        Action::ScrollLeft => {
-            state.code_view.viewport_horizontal = state
-                .code_view
-                .viewport_horizontal
-                .saturating_sub(HORIZONTAL_SCROLL_COLUMNS);
-        }
-        Action::ScrollRight => {
-            state.code_view.viewport_horizontal = state
-                .code_view
-                .viewport_horizontal
-                .saturating_add(HORIZONTAL_SCROLL_COLUMNS);
-        }
-        Action::StartSearch(direction) => state.search.begin(direction),
-        Action::InsertSearch(character) => state.search.push(character),
-        Action::DeleteSearch => state.search.pop(),
-        Action::ConfirmSearch => confirm_search(state),
-        Action::CancelSearch => state.search.cancel_input(),
-        Action::NextMatch => {
-            let direction = state.search.direction();
-            if let Some(line) = state.search.select_next(direction) {
-                set_cursor_line(state, line, CursorColumnPolicy::Reset);
-            }
-        }
-        Action::PreviousMatch => {
-            let direction = state.search.direction().reversed();
-            if let Some(line) = state.search.select_next(direction) {
-                set_cursor_line(state, line, CursorColumnPolicy::Reset);
-            }
-        }
-        _ => {}
-    }
-    Vec::new()
-}
-
-pub(crate) fn move_content_cursor(state: &mut AppState, delta: isize) {
-    let current = usize::try_from(state.code_view.cursor.line()).unwrap_or(usize::MAX);
-    let next = current.saturating_add_signed(delta);
-    let line = match &state.code_view.content {
-        LoadState::Loading { .. } => next,
-        LoadState::Ready(_) => next.min(last_line(state)),
-        LoadState::Idle | LoadState::Failed(_) => 0,
-    };
-    set_cursor_line(state, line, CursorColumnPolicy::Preserve);
-}
-
-pub(crate) fn last_line(state: &AppState) -> usize {
-    match &state.code_view.content {
-        LoadState::Ready(document) if document.message().is_some() => 0,
-        LoadState::Ready(document) => document
-            .lines()
-            .len()
-            .saturating_add(usize::from(document.is_truncated()))
-            .saturating_sub(1),
-        LoadState::Idle | LoadState::Loading { .. } | LoadState::Failed(_) => 0,
-    }
-}
-
 pub(crate) fn reveal_and_load(
     state: &mut AppState,
     path: RepoPath,
@@ -232,7 +137,7 @@ pub(crate) fn reveal_location(
     load_file(state, path, position)
 }
 
-fn preview_selected_file(state: &mut AppState) -> Vec<GitEffect> {
+pub(super) fn preview_selected_file(state: &mut AppState) -> Vec<GitEffect> {
     let path = match (&state.code_view.visible, state.code_view.selection.index()) {
         (LoadState::Ready(entries), Some(index)) => entries
             .get(index)
@@ -257,171 +162,27 @@ fn load_file(state: &mut AppState, path: RepoPath, cursor: SourcePosition) -> Ve
     vec![GitEffect::LoadCodeFile { request_id, path }]
 }
 
-fn confirm_search(state: &mut AppState) {
-    let anchor = usize::try_from(state.code_view.cursor.line()).unwrap_or(usize::MAX);
-    let line = match &state.code_view.content {
-        LoadState::Ready(document) if document.message().is_some() => {
-            state.search.confirm(document.message(), anchor)
-        }
-        LoadState::Ready(document) => state
-            .search
-            .confirm(document.lines().iter().map(String::as_str), anchor),
-        LoadState::Idle | LoadState::Loading { .. } | LoadState::Failed(_) => {
-            state.search.cancel_input();
-            None
-        }
-    };
-    if let Some(line) = line {
-        set_cursor_line(state, line, CursorColumnPolicy::Reset);
-    }
-}
-
 pub(crate) fn move_cursor_horizontally(state: &mut AppState, direction: HorizontalDirection) {
     let line_index = usize::try_from(state.code_view.cursor.line()).unwrap_or(usize::MAX);
-    let Some(line) = current_lines(state)
-        .and_then(|lines| lines.get(line_index))
-        .cloned()
+    let Some(line) = state
+        .code_view
+        .content
+        .ready()
+        .and_then(|document| document.lines().get(line_index))
     else {
         state.code_view.cursor = SourcePosition::new(state.code_view.cursor.line(), 0);
         return;
     };
     let column = if direction.is_right() {
-        crate::lsp::next_byte_column(&line, state.code_view.cursor.byte_column())
+        crate::lsp::next_byte_column(line, state.code_view.cursor.byte_column())
     } else {
-        crate::lsp::previous_byte_column(&line, state.code_view.cursor.byte_column())
+        crate::lsp::previous_byte_column(line, state.code_view.cursor.byte_column())
     };
     state.code_view.cursor = SourcePosition::new(state.code_view.cursor.line(), column);
-    let display = crate::lsp::display_column(&line, column);
+    let display = crate::lsp::display_column(line, column);
     if display < state.code_view.viewport_horizontal {
         state.code_view.viewport_horizontal = display;
     }
-}
-
-pub(crate) fn apply_vim_motion(
-    state: &mut AppState,
-    motion: VimMotion,
-    viewport_height: usize,
-    viewport_width: usize,
-) {
-    if matches!(state.code_view.content, LoadState::Loading { .. }) {
-        let current = usize::try_from(state.code_view.cursor.line()).unwrap_or(usize::MAX);
-        let distance = match motion.kind() {
-            VimMotionKind::Down => Some(motion.count()),
-            VimMotionKind::Up => None,
-            VimMotionKind::HalfPageDown => Some(if motion.has_explicit_count() {
-                motion.count()
-            } else {
-                viewport_height.saturating_div(2).max(1)
-            }),
-            VimMotionKind::HalfPageUp => None,
-            VimMotionKind::PageDown => Some(
-                viewport_height
-                    .saturating_sub(PAGE_OVERLAP_LINES)
-                    .max(1)
-                    .saturating_mul(motion.count()),
-            ),
-            VimMotionKind::PageUp => None,
-            _ => return,
-        };
-        let line = if let Some(distance) = distance {
-            current.saturating_add(distance)
-        } else {
-            let distance = match motion.kind() {
-                VimMotionKind::Up => motion.count(),
-                VimMotionKind::HalfPageUp => {
-                    if motion.has_explicit_count() {
-                        motion.count()
-                    } else {
-                        viewport_height.saturating_div(2).max(1)
-                    }
-                }
-                VimMotionKind::PageUp => viewport_height
-                    .saturating_sub(PAGE_OVERLAP_LINES)
-                    .max(1)
-                    .saturating_mul(motion.count()),
-                _ => 0,
-            };
-            current.saturating_sub(distance)
-        };
-        state.code_view.cursor = SourcePosition::new(
-            u32::try_from(line).unwrap_or(u32::MAX),
-            state.code_view.cursor.byte_column(),
-        );
-        state.code_view.viewport_vertical = state.code_view.viewport_vertical.min(line);
-        return;
-    }
-
-    const TRUNCATED: &str = "… file truncated at the safe output limit …";
-    let (position, viewport) = {
-        let mut lines = current_lines(state)
-            .map(|lines| lines.iter().map(String::as_str).collect::<Vec<_>>())
-            .unwrap_or_else(|| match &state.code_view.content {
-                LoadState::Ready(document) => document.message().into_iter().collect(),
-                LoadState::Idle | LoadState::Loading { .. } | LoadState::Failed(_) => Vec::new(),
-            });
-        if matches!(&state.code_view.content, LoadState::Ready(document) if document.is_truncated())
-        {
-            lines.push(TRUNCATED);
-        }
-        let mut viewport = crate::app::vim::Viewport::new(
-            state.code_view.viewport_vertical,
-            state.code_view.viewport_horizontal,
-            viewport_height,
-            viewport_width,
-            SOURCE_GUTTER_COLUMNS,
-        )
-        .with_scrolloff(state.scrolloff)
-        .with_desired_column(state.code_view.desired_display_column);
-        let position =
-            crate::app::vim::apply(&lines, state.code_view.cursor, &mut viewport, motion);
-        (position, viewport)
-    };
-    state.code_view.cursor = position;
-    state.code_view.desired_display_column = viewport.desired_column;
-    state.code_view.viewport_vertical = viewport.top;
-    state.code_view.viewport_horizontal = viewport.left;
-}
-
-fn set_cursor_line(state: &mut AppState, line: usize, column_policy: CursorColumnPolicy) {
-    let line = line.min(last_line(state));
-    let byte_column = if column_policy.resets_column() {
-        0
-    } else {
-        let requested = state.code_view.cursor.byte_column();
-        current_lines(state)
-            .and_then(|lines| lines.get(line))
-            .map_or(0, |content| clamp_byte_column(content, requested))
-    };
-    state.code_view.cursor =
-        SourcePosition::new(u32::try_from(line).unwrap_or(u32::MAX), byte_column);
-    if line < state.code_view.viewport_vertical {
-        state.code_view.viewport_vertical = line;
-    }
-}
-
-fn clamp_cursor(state: &mut AppState) {
-    let line = usize::try_from(state.code_view.cursor.line())
-        .unwrap_or(usize::MAX)
-        .min(last_line(state));
-    set_cursor_line(state, line, CursorColumnPolicy::Preserve);
-}
-
-fn current_lines(state: &AppState) -> Option<&[String]> {
-    match &state.code_view.content {
-        LoadState::Ready(document) if document.message().is_none() => Some(document.lines()),
-        LoadState::Idle
-        | LoadState::Loading { .. }
-        | LoadState::Ready(_)
-        | LoadState::Failed(_) => None,
-    }
-}
-
-fn clamp_byte_column(line: &str, requested: usize) -> usize {
-    let mut column = requested.min(line.len());
-    while !line.is_char_boundary(column) {
-        column = column.saturating_sub(1);
-    }
-    column
 }
 
 fn expand(state: &mut AppState, index: usize, selected: &VisibleCodeEntry) {

@@ -5,12 +5,10 @@ use std::collections::BTreeSet;
 use crate::app::VimMotionKind;
 use crate::app::model::{FullFileDeletion, FullFileMode, SourceFileIdentity};
 use crate::app::{
-    Action, AppEffect, AppState, AppView, CursorColumnPolicy, Event, FALLBACK_HALF_PAGE_LINES,
-    FocusedPane, GitEffect, HORIZONTAL_SCROLL_COLUMNS, HorizontalDirection, LoadState, Overlay,
-    SourceDiffContext, VimMotion,
+    Action, AppEffect, AppState, AppView, Event, FocusedPane, GitEffect, HorizontalDirection,
+    LoadState, Overlay, SourceDiffContext, vim,
 };
 use crate::domain::{DiffLineKind, DiffTarget, FileDocument, FileRevision, SourcePosition};
-use crate::layout::SOURCE_GUTTER_COLUMNS;
 
 #[derive(Clone)]
 struct ActiveSource {
@@ -424,79 +422,19 @@ fn diff_new_line(state: &AppState) -> Option<u32> {
         .map(|line| line.value().saturating_sub(1))
 }
 
-pub(crate) fn overlay_action(state: &mut AppState, action: Action) -> Vec<GitEffect> {
-    match action {
-        Action::CloseOverlay => {
-            state.overlay = state.full_file.return_overlay;
-            state.search.clear();
-        }
-        Action::Activate => move_cursor(state, 1),
-        Action::MoveUp => move_cursor(state, -1),
-        Action::MoveDown => move_cursor(state, 1),
-        Action::MoveTop => set_cursor_line(state, 0, CursorColumnPolicy::Preserve),
-        Action::MoveBottom => {
-            set_cursor_line(state, last_line(state), CursorColumnPolicy::Preserve);
-        }
-        Action::HalfPageUp => move_cursor(state, -FALLBACK_HALF_PAGE_LINES),
-        Action::HalfPageDown => move_cursor(state, FALLBACK_HALF_PAGE_LINES),
-        Action::ScrollLeft => {
-            state.full_file.viewport_horizontal = state
-                .full_file
-                .viewport_horizontal
-                .saturating_sub(HORIZONTAL_SCROLL_COLUMNS);
-        }
-        Action::ScrollRight => {
-            state.full_file.viewport_horizontal = state
-                .full_file
-                .viewport_horizontal
-                .saturating_add(HORIZONTAL_SCROLL_COLUMNS);
-        }
-        _ => {}
-    }
-    Vec::new()
-}
-
-pub(crate) fn apply_vim_motion(
+/// Project a Vim viewport from source lines to display rows, including deletions.
+pub(super) fn position_viewport(
     state: &mut AppState,
-    motion: VimMotion,
-    viewport_height: usize,
-    viewport_width: usize,
+    kind: VimMotionKind,
+    viewport: vim::Viewport,
 ) {
-    const TRUNCATED: &str = "… file truncated at the safe output limit …";
-    let (position, viewport) = {
-        let mut lines = match &state.full_file.content {
-            LoadState::Ready(document) if document.message().is_none() => document
-                .lines()
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-            LoadState::Ready(document) => document.message().into_iter().collect(),
-            _ => Vec::new(),
-        };
-        if matches!(&state.full_file.content, LoadState::Ready(document) if document.is_truncated())
-        {
-            lines.push(TRUNCATED);
-        }
-        let mut viewport = crate::app::vim::Viewport::new(
-            source_viewport_top(state),
-            state.full_file.viewport_horizontal,
-            viewport_height,
-            viewport_width,
-            SOURCE_GUTTER_COLUMNS,
-        )
-        .with_scrolloff(state.scrolloff)
-        .with_desired_column(state.full_file.desired_display_column);
-        let position =
-            crate::app::vim::apply(&lines, state.full_file.cursor, &mut viewport, motion);
-        (position, viewport)
-    };
-    state.full_file.cursor = position;
-    state.full_file.desired_display_column = viewport.desired_column;
+    let viewport_height = viewport.height;
+    let position = state.full_file.cursor;
     let cursor = display_line(
         state,
         usize::try_from(position.line()).unwrap_or(usize::MAX),
     );
-    state.full_file.viewport_vertical = match motion.kind() {
+    state.full_file.viewport_vertical = match kind {
         VimMotionKind::CursorToWindowTop | VimMotionKind::CursorToWindowTopFirstNonBlank => cursor,
         VimMotionKind::CursorToWindowMiddle | VimMotionKind::CursorToWindowMiddleFirstNonBlank => {
             cursor.saturating_sub(viewport_height.saturating_sub(1) / 2)
@@ -515,12 +453,16 @@ pub(crate) fn apply_vim_motion(
         _ => state.full_file.viewport_vertical,
     };
     reveal_viewport(state, viewport_height);
-    state.full_file.viewport_horizontal = viewport.left;
 }
 
 pub(crate) fn move_cursor_horizontally(state: &mut AppState, direction: HorizontalDirection) {
     let line_index = usize::try_from(state.full_file.cursor.line()).unwrap_or(usize::MAX);
-    let Some(line) = current_lines(state).and_then(|lines| lines.get(line_index)) else {
+    let Some(line) = state
+        .full_file
+        .content
+        .ready()
+        .and_then(|document| document.lines().get(line_index))
+    else {
         return;
     };
     let column = if direction.is_right() {
@@ -531,61 +473,10 @@ pub(crate) fn move_cursor_horizontally(state: &mut AppState, direction: Horizont
     state.full_file.cursor = SourcePosition::new(state.full_file.cursor.line(), column);
 }
 
-fn move_cursor(state: &mut AppState, delta: isize) {
-    let current = usize::try_from(state.full_file.cursor.line()).unwrap_or(usize::MAX);
-    set_cursor_line(
-        state,
-        current.saturating_add_signed(delta),
-        CursorColumnPolicy::Preserve,
-    );
-}
-
-fn set_cursor_line(state: &mut AppState, line: usize, column_policy: CursorColumnPolicy) {
-    let line = line.min(last_line(state));
-    let byte_column = if column_policy.resets_column() {
-        0
-    } else {
-        let requested = state.full_file.cursor.byte_column();
-        current_lines(state)
-            .and_then(|lines| lines.get(line))
-            .map_or(0, |content| clamp_byte_column(content, requested))
-    };
-    state.full_file.cursor =
-        SourcePosition::new(u32::try_from(line).unwrap_or(u32::MAX), byte_column);
-}
-
 fn clamp_cursor(state: &mut AppState) {
-    let line = usize::try_from(state.full_file.cursor.line())
-        .unwrap_or(usize::MAX)
-        .min(last_line(state));
-    set_cursor_line(state, line, CursorColumnPolicy::Preserve);
-}
-
-fn last_line(state: &AppState) -> usize {
-    match &state.full_file.content {
-        LoadState::Ready(document) if document.message().is_some() => 0,
-        LoadState::Ready(document) => document
-            .lines()
-            .len()
-            .saturating_add(usize::from(document.is_truncated()))
-            .saturating_sub(1),
-        _ => 0,
-    }
-}
-
-fn current_lines(state: &AppState) -> Option<&[String]> {
-    match &state.full_file.content {
-        LoadState::Ready(document) if document.message().is_none() => Some(document.lines()),
-        _ => None,
-    }
-}
-
-fn clamp_byte_column(line: &str, requested: usize) -> usize {
-    let mut column = requested.min(line.len());
-    while !line.is_char_boundary(column) {
-        column = column.saturating_sub(1);
-    }
-    column
+    let file = &mut state.full_file;
+    let row = usize::try_from(file.cursor.line()).unwrap_or(usize::MAX);
+    file.cursor = vim::file_position(&file.content, row, file.cursor.byte_column());
 }
 
 pub(crate) fn reveal_symbol(state: &mut AppState, position: SourcePosition) {
@@ -627,7 +518,12 @@ pub(crate) fn display_line(state: &AppState, source_line: usize) -> usize {
 
 pub(crate) fn source_viewport_top(state: &AppState) -> usize {
     let mut lower = 0;
-    let mut upper = last_line(state);
+    let mut upper = state
+        .full_file
+        .content
+        .ready()
+        .map_or(0, vim::file_row_count)
+        .saturating_sub(1);
     while lower < upper {
         let middle = lower + (upper - lower) / 2;
         if display_line(state, middle) < state.full_file.viewport_vertical {
@@ -643,15 +539,7 @@ pub(crate) fn reveal_viewport(state: &mut AppState, height: usize) {
     let LoadState::Ready(document) = &state.full_file.content else {
         return;
     };
-    let source_len = if document.message().is_some() {
-        1
-    } else {
-        document
-            .lines()
-            .len()
-            .saturating_add(usize::from(document.is_truncated()))
-            .max(1)
-    };
+    let source_len = vim::file_row_count(document).max(1);
     let len = source_len.saturating_add(if state.full_file.mode == FullFileMode::Changes {
         state.full_file.deleted_lines.len()
     } else {

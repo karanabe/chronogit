@@ -1,7 +1,38 @@
 //! `ChronoGit` coordinate adapter for the reusable `vim-navigation` crate.
 
-use crate::app::{VimCountSource, VimMotion, VimMotionKind};
-use crate::domain::SourcePosition;
+use crate::app::{LoadState, VimCountSource, VimMotion, VimMotionKind};
+use crate::domain::{FileDocument, SourcePosition};
+
+pub(super) fn file_row_count(document: &FileDocument) -> usize {
+    if document.message().is_some() {
+        1
+    } else {
+        document
+            .lines()
+            .len()
+            .saturating_add(usize::from(document.is_truncated()))
+    }
+}
+
+/// Keep a source cursor on a retained row and a valid UTF-8 boundary.
+pub(super) fn file_position(
+    content: &LoadState<FileDocument>,
+    row: usize,
+    column: usize,
+) -> SourcePosition {
+    let Some(document) = content.ready() else {
+        return SourcePosition::default();
+    };
+    let row = row.min(file_row_count(document).saturating_sub(1));
+    let column = document.lines().get(row).map_or(0, |line| {
+        let mut byte = column.min(line.len());
+        while !line.is_char_boundary(byte) {
+            byte -= 1;
+        }
+        byte
+    });
+    SourcePosition::new(u32::try_from(row).unwrap_or(u32::MAX), column)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Viewport {

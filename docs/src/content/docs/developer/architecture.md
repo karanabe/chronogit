@@ -22,7 +22,7 @@ flowchart TD
 ```
 
 1. `src/tui.rs` receives a crossterm event. `tui/keymap.rs` maps it to an `Action` using the current input context. A search prompt would take `j` as text.
-2. `app/update.rs` applies the action to `AppState`. The focused pane determines which list moves. The selected commit, baseline and path form a `DiffTarget`.
+2. `app/update.rs` dispatches the action. `app/update/navigation.rs` checks for an overlay before using the focused pane. In **Changed files**, `app/update/list.rs` moves the selection and requests a preview if the path changed. The selected commit, baseline and path form a `DiffTarget`.
 3. A cached diff can render immediately. Otherwise `LoadState` records a pending `RequestId` and the reducer returns work as an `AppEffect`. `app/effect.rs` delays rapid diff requests and limits concurrent Git reads.
 4. `git/service.rs` chooses a typed `GitCommand`. `git/runner.rs` runs Git. `git/parse/patch.rs` tracks old and new line counts within each hunk so header-like source lines retain their positions.
 5. The event loop delivers a completion `Event`. Only a matching request can replace the current result. `tui/render.rs` draws the ready patch or a recoverable error.
@@ -50,7 +50,8 @@ Paths below are relative to `src/` unless otherwise noted. Module roots such as 
 | Change | Start here |
 | --- | --- |
 | Startup, flags or settings | `main.rs`, `cli.rs`, `config.rs`, `error.rs` |
-| Keys and focus | `tui/keymap.rs`, `tui/keymap/config.rs`, `app/update.rs` |
+| Keys and focus | `tui/keymap.rs`, `tui/keymap/config.rs`, `app/update/navigation.rs` |
+| List selection and document movement | `app/update/list.rs`, `app/update/document.rs` |
 | Layout, rendering or colors | `layout.rs`, `tui/render.rs`, `tui/graph.rs`, `tui/highlight.rs` |
 | Local or repository search | `app/search.rs`, `app/repository_search.rs` |
 | Source, marks or jumps | `app/code_view.rs`, `app/source_view.rs`, `app/semantic_navigation.rs` |
@@ -62,7 +63,7 @@ Paths below are relative to `src/` unless otherwise noted. Module roots such as 
 
 The workspace library `crates/vim-navigation` owns counts, pending character commands and pure motion over borrowed text. `app/vim.rs` adapts cursor and viewport coordinates. Keep its optional `EditableBuffer` out of ChronoGit. File and diff views stay read-only, and search input takes `jj` literally. See the library's `COMPATIBILITY.md` and `tests/vim_oracle.rs` for the Vim comparison.
 
-Both the renderer and the reducer use `layout.rs`. Keep focus, viewport origin and selection separate. Match ranges are UTF-8 byte offsets. Map them through text sanitization and clipping before drawing. Dismissing a highlight must preserve the confirmed query and position.
+Both the renderer and the reducer use `layout.rs`. Keep focus, viewport origin and selection separate. Vim motions and search borrow the same document lines. The cursor can reach a truncation notice, but search skips it. Match ranges are UTF-8 byte offsets. Map them through text sanitization and clipping before drawing. Dismissing a highlight must preserve the confirmed query and position.
 
 ### Git and branch switching
 

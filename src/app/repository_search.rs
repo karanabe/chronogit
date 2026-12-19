@@ -7,8 +7,7 @@
 use std::num::NonZeroUsize;
 
 use crate::app::{
-    Action, AppState, AppView, FALLBACK_HALF_PAGE_LINES, FocusedPane, GitEffect,
-    HORIZONTAL_SCROLL_COLUMNS, LoadState, Overlay, RepositorySearchKind,
+    Action, AppState, AppView, FocusedPane, GitEffect, LoadState, Overlay, RepositorySearchKind,
 };
 use crate::domain::{DiffTarget, RepoPath};
 
@@ -28,57 +27,24 @@ pub(crate) fn open(state: &mut AppState, kind: RepositorySearchKind) {
 }
 
 pub(crate) fn overlay_action(state: &mut AppState, action: Action) -> Vec<GitEffect> {
-    if state.repository_search.prompt.is_some() {
+    if let Some(prompt) = &mut state.repository_search.prompt {
         match action {
-            Action::InsertSearch(character) => {
-                if let Some(prompt) = &mut state.repository_search.prompt {
-                    prompt.push(character);
-                    let query = prompt.clone();
-                    return start_search(state, query);
-                }
-            }
+            Action::InsertSearch(character) => prompt.push(character),
             Action::DeleteSearch => {
-                if let Some(prompt) = &mut state.repository_search.prompt {
-                    prompt.pop();
-                    let query = prompt.clone();
-                    return start_search(state, query);
-                }
+                prompt.pop();
             }
-            Action::ConfirmSearch => return confirm(state),
-            Action::FocusRight => return confirm(state),
+            Action::ConfirmSearch | Action::FocusRight => return confirm(state),
             Action::CancelSearch | Action::CloseOverlay => {
                 state.overlay = Overlay::None;
                 state.repository_search.prompt = None;
+                return Vec::new();
             }
-            _ => {}
+            _ => return Vec::new(),
         }
-        return Vec::new();
+        let query = prompt.clone();
+        return start_search(state, query);
     }
     match action {
-        Action::MoveUp => {
-            if let LoadState::Ready(results) = &state.repository_search.results {
-                state.repository_search.selection.move_by(-1, results.len());
-            }
-            Vec::new()
-        }
-        Action::MoveDown => {
-            if let LoadState::Ready(results) = &state.repository_search.results {
-                state.repository_search.selection.move_by(1, results.len());
-            }
-            Vec::new()
-        }
-        Action::MoveTop => {
-            if let LoadState::Ready(results) = &state.repository_search.results {
-                state.repository_search.selection.top(results.len());
-            }
-            Vec::new()
-        }
-        Action::MoveBottom => {
-            if let LoadState::Ready(results) = &state.repository_search.results {
-                state.repository_search.selection.bottom(results.len());
-            }
-            Vec::new()
-        }
         Action::FocusLeft => {
             state.repository_search.prompt = Some(state.repository_search.query.clone());
             Vec::new()
@@ -90,32 +56,6 @@ pub(crate) fn overlay_action(state: &mut AppState, action: Action) -> Vec<GitEff
         }
         _ => Vec::new(),
     }
-}
-
-pub(crate) fn file_content_overlay_action(state: &mut AppState, action: Action) -> Vec<GitEffect> {
-    match action {
-        Action::CloseOverlay | Action::Activate => state.overlay = Overlay::None,
-        Action::MoveUp => move_file_content_cursor(state, -1),
-        Action::MoveDown => move_file_content_cursor(state, 1),
-        Action::MoveTop => state.file_view.vertical = 0,
-        Action::MoveBottom => state.file_view.vertical = file_content_last_line(state),
-        Action::HalfPageUp => move_file_content_cursor(state, -FALLBACK_HALF_PAGE_LINES),
-        Action::HalfPageDown => move_file_content_cursor(state, FALLBACK_HALF_PAGE_LINES),
-        Action::ScrollLeft => {
-            state.file_view.horizontal = state
-                .file_view
-                .horizontal
-                .saturating_sub(HORIZONTAL_SCROLL_COLUMNS);
-        }
-        Action::ScrollRight => {
-            state.file_view.horizontal = state
-                .file_view
-                .horizontal
-                .saturating_add(HORIZONTAL_SCROLL_COLUMNS);
-        }
-        _ => {}
-    }
-    Vec::new()
 }
 
 fn confirm(state: &mut AppState) -> Vec<GitEffect> {
@@ -213,24 +153,4 @@ pub(crate) fn selected_file_history_diff(state: &mut AppState) -> Vec<GitEffect>
         baseline: commit.baseline(),
         path,
     })
-}
-
-pub(crate) fn move_file_content_cursor(state: &mut AppState, delta: isize) {
-    state.file_view.vertical = state
-        .file_view
-        .vertical
-        .saturating_add_signed(delta)
-        .min(file_content_last_line(state));
-}
-
-pub(crate) fn file_content_last_line(state: &AppState) -> usize {
-    match &state.file_view.content {
-        LoadState::Ready(document) if document.message().is_some() => 0,
-        LoadState::Ready(document) => document
-            .lines()
-            .len()
-            .saturating_add(usize::from(document.is_truncated()))
-            .saturating_sub(1),
-        LoadState::Idle | LoadState::Loading { .. } | LoadState::Failed(_) => 0,
-    }
 }

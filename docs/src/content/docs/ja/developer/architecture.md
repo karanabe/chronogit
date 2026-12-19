@@ -22,7 +22,7 @@ flowchart TD
 ```
 
 1. `src/tui.rs` が crossterm のイベントを受け取ります。`tui/keymap.rs` は入力中の状態に合わせてキーを `Action` に変換します。検索欄であれば `j` は入力文字です。
-2. `app/update.rs` が操作を `AppState` に反映します。どの一覧が動くかは操作中のペインで決まります。選択したコミット、比較元、パスの組が `DiffTarget` になります。
+2. `app/update.rs` が操作を振り分けます。`app/update/navigation.rs` は、フォーカスのあるペインよりも前面のオーバーレイを優先します。**Changed files** では `app/update/list.rs` が選択を移し、パスが変わったときにプレビューを要求します。選択したコミット、比較元、パスの組が `DiffTarget` になります。
 3. 差分がキャッシュにあればすぐ表示できます。なければ `LoadState` に待機中の `RequestId` を記録し、必要な処理を `AppEffect` として返します。`app/effect.rs` が連続した選択に対して少し待ち、Git の同時読み取り数を制限します。
 4. `git/service.rs` が `GitCommand` を選び、`git/runner.rs` が Git を実行します。`git/parse/patch.rs` は差分の各まとまりで変更前後の残り行数を追い、見出しに似たソース行にも正しい行番号を割り当てます。
 5. イベントループに完了を表す `Event` が届きます。現在の要求と一致した結果だけを反映し、`tui/render.rs` が差分または復旧可能なエラーを描画します。
@@ -50,7 +50,8 @@ flowchart TD
 | 変更する機能 | 最初に読むファイル |
 | --- | --- |
 | 起動、引数、設定 | `main.rs`、`cli.rs`、`config.rs`、`error.rs` |
-| キーとペイン移動 | `tui/keymap.rs`、`tui/keymap/config.rs`、`app/update.rs` |
+| キーとペイン移動 | `tui/keymap.rs`、`tui/keymap/config.rs`、`app/update/navigation.rs` |
+| 一覧の選択と文書内の移動 | `app/update/list.rs`、`app/update/document.rs` |
 | 配置、描画、色 | `layout.rs`、`tui/render.rs`、`tui/graph.rs`、`tui/highlight.rs` |
 | 本文検索とリポジトリ検索 | `app/search.rs`、`app/repository_search.rs` |
 | ソース、印、移動履歴 | `app/code_view.rs`、`app/source_view.rs`、`app/semantic_navigation.rs` |
@@ -62,7 +63,7 @@ flowchart TD
 
 ワークスペースのライブラリ `crates/vim-navigation` が回数、文字の指定待ち、借用したテキスト上の移動計算を担当します。`app/vim.rs` はカーソル位置と表示範囲の座標を変換します。ChronoGit はライブラリの編集用 `EditableBuffer` を使いません。ファイルと差分は読み取り専用で、検索欄では `jj` がそのまま入力されます。Vim との比較はライブラリ内の `COMPATIBILITY.md` と `tests/vim_oracle.rs` を参照してください。
 
-描画と状態更新の両方で `layout.rs` を使います。操作中のペイン、表示開始位置、選択行は別々に管理します。検索の一致範囲は UTF-8 のバイト位置です。制御文字の置換や表示範囲に合わせて描画し、強調を消しても確定済みの検索語と位置を保ちます。
+描画と状態更新の両方で `layout.rs` を使います。操作中のペイン、表示開始位置、選択行は別々に管理します。Vim の移動と検索は同じ文書の行を参照します。切り詰めを知らせる行にはカーソルを移動できますが、検索からは除外します。検索の一致範囲は UTF-8 のバイト位置です。制御文字の置換や表示範囲に合わせて描画し、強調を消しても確定済みの検索語と位置を保ちます。
 
 ### Git とブランチ切り替え
 
