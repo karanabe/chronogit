@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/karanabe/chronogit/master/docs/src/assets/ChronoGitLogo.png" alt="ChronoGit" width="520" />
+  <img src="docs/public/chronogit.svg" alt="ChronoGit" width="112" height="112" />
 </p>
 
 <h1 align="center">ChronoGit</h1>

@@ -7,60 +7,54 @@ tags:
   - Git
 template: splash
 hero:
-  title: リポジトリを変えずに、<wbr>変更を見渡す。
+  title: リポジトリを変えずに、<span>変更を見渡す。</span>
   tagline: Gitレビューとワークツリーのコード閲覧を、ブランチ切替にも対応するVim指向の軽快なターミナルUIにまとめます。
-  image:
-    html: '<img src="/favicon.png" alt="" width="400" height="400" loading="eager" decoding="async">'
   actions:
     - text: はじめる
       link: /ja/guides/getting-started/
       icon: right-arrow
     - text: 履歴の使い方
       link: /ja/guides/history/
-      icon: open-book
-      variant: minimal
+      icon: clock
+      variant: secondary
     - text: エージェントの変更を見る
       link: /ja/guides/agents/
-      icon: external
-      variant: minimal
+      icon: code-branch
+      variant: secondary
 ---
 
-<div class="landing-shell not-content">
-  <section class="landing-intro" aria-labelledby="landing-intro-title">
+import SectionLink from '../../../components/SectionLink.astro';
+
+<section class="landing-intro not-content" aria-labelledby="landing-intro-title">
+  <div>
     <p class="landing-eyebrow">閲覧とブランチ切替</p>
     <h2 id="landing-intro-title">ターミナルを離れずに、リポジトリをレビュー。</h2>
-    <p>ワークツリーやリポジトリ検索からソースコード、コミット、メッセージ全文、変更ファイル、ツリーまでを、複数のGitコマンドを組み立てずにたどれます。閲覧操作は読み取り専用です。必要なときは、どの画面からでもSpace bで既存ローカルブランチを切り替えられます。</p>
-  </section>
-
-  <div class="landing-principles" aria-label="ChronoGitでできること">
-    <section>
-      <span aria-hidden="true">01</span>
-      <h3>現在の作業を読む</h3>
-      <p>追跡済み・未追跡の未ステージ変更を、行番号やバイナリ要約とともに確認できます。</p>
-    </section>
-    <section>
-      <span aria-hidden="true">02</span>
-      <h3>コミットをたどる</h3>
-      <p>親レーンをたどり、first-parent差分から変更symbolを経てnew-stateファイル全文へ移動できます。</p>
-    </section>
-    <section>
-      <span aria-hidden="true">03</span>
-      <h3>ソースを安全に閲覧</h3>
-      <p>ワークツリー階層とsyntax highlightされたファイルを開き、明示的に有効にしたLSPのdocument symbolで移動できます。</p>
-    </section>
   </div>
+  <p>ワークツリーやリポジトリ検索からソースコード、コミット、メッセージ全文、変更ファイル、ツリーまでを、複数のGitコマンドを組み立てずにたどれます。閲覧操作は読み取り専用です。必要なときは、どの画面からでもSpace bで既存ローカルブランチを切り替えられます。</p>
+</section>
 
-  <section class="landing-workflow" aria-labelledby="landing-workflow-title">
-    <div>
-      <p class="landing-eyebrow">最初の起動まで2コマンド</p>
-      <h2 id="landing-workflow-title">インストールして、見に行く。</h2>
-      <p>Cargoでインストールし、Gitワークツリー内で起動します。キーを確認したいときは <code>F1</code> を押してください。</p>
-      <a href="/ja/guides/getting-started/">インストールガイドを開く <span aria-hidden="true">→</span></a>
-    </div>
-    <pre aria-label="ChronoGitのインストールと起動コマンド"><code>{`$ cargo install chronogit --locked
+<nav class="landing-links not-content" aria-label="ChronoGitでできること">
+  <SectionLink number="01" icon="changes" title="現在の作業を読む" href="/ja/guides/changes/">
+    追跡済み・未追跡の未ステージ変更を、行番号やバイナリ要約とともに確認できます。
+  </SectionLink>
+  <SectionLink number="02" icon="history" title="コミットをたどる" href="/ja/guides/history/">
+    親レーンをたどり、first-parent差分から変更symbolを経てnew-stateファイル全文へ移動できます。
+  </SectionLink>
+  <SectionLink number="03" icon="code" title="ソースを安全に閲覧" href="/ja/guides/code-viewer/">
+    ワークツリー階層とsyntax highlightされたファイルを開き、明示的に有効にしたLSPのdocument symbolで移動できます。
+  </SectionLink>
+</nav>
+
+<section class="landing-setup not-content" aria-labelledby="landing-workflow-title">
+  <div>
+    <p class="landing-eyebrow">最初の起動まで2コマンド</p>
+    <h2 id="landing-workflow-title">インストールして、見に行く。</h2>
+    <p>Cargoでインストールし、Gitワークツリー内で起動します。キーを確認したいときは <code>F1</code> を押してください。</p>
+    <a href="/ja/guides/getting-started/">インストールガイドを開く <span aria-hidden="true">→</span></a>
+  </div>
+  <pre aria-label="ChronoGitのインストールと起動コマンド"><code>{`$ cargo install chronogit --locked
 $ chronogit /path/to/repository
 
 F1 インストールした版のキー操作を表示
 Q 終了`}</code></pre>
-  </section>
-</div>
+</section>

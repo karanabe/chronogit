@@ -12,6 +12,8 @@ const project = {
 };
 const repository = process.env.PUBLIC_REPOSITORY_URL?.replace(/\/$/, '');
 const site = process.env.PUBLIC_SITE_URL;
+const useStationArt = process.env.DOCS_ARTWORK === 'station';
+const logo = useStationArt ? '/favicon.png' : '/chronogit.svg';
 
 // https://astro.build/config
 export default defineConfig({
@@ -24,17 +26,10 @@ export default defineConfig({
 	},
 	integrations: [
 		starlight({
-			title: {
-				en: project.title,
-				ja: project.title,
-			},
+			title: project.title,
 			description: project.description,
-			logo: {
-				src: './src/assets/ChronoGitLogo.png',
-				alt: '',
-				replacesTitle: true,
-			},
-			favicon: '/favicon.png',
+			logo: { src: `./public${logo}`, alt: '' },
+			favicon: logo,
 			locales: {
 				root: { label: 'English', lang: 'en' },
 				ja: { label: '日本語', lang: 'ja' },
@@ -49,6 +44,7 @@ export default defineConfig({
 				'katex/dist/katex.min.css',
 				'./src/styles/theme.css',
 				'./src/styles/site.css',
+				useStationArt ? './src/styles/station.css' : './src/styles/timelines.css',
 			],
 			components: {
 				Head: './src/components/MetadataHead.astro',
@@ -61,6 +57,7 @@ export default defineConfig({
 				// Slack Ochin is the light theme; Tokyo Night is the dark theme.
 				themes: ['slack-ochin', 'tokyo-night'],
 				useStarlightUiThemeColors: true,
+				defaultProps: { wrap: true },
 				styleOverrides: { borderRadius: '0.75rem' },
 			},
 			lastUpdated: false,

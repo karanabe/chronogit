@@ -1,0 +1,61 @@
+:root {
+	--project-sky: #0c162a;
+	--project-landscape: url('../assets/station-night.png');
+}
+
+:root[data-theme='light'] {
+	--project-sky: #f7fbff;
+	--project-landscape: url('../assets/station-day.png');
+}
+
+.site-identity .site-title img {
+	flex: none;
+	height: 2.5rem;
+}
+
+@media (min-width: 50rem) {
+	/* Keep the landscape below the navigation even with long, expanded sidebars. */
+	.sidebar-content::after {
+		content: '';
+		flex: none;
+		margin: auto calc(-1 * var(--sl-sidebar-pad-x)) 0;
+		height: 8rem;
+		background: var(--project-landscape) right bottom / auto 100% no-repeat;
+		image-rendering: pixelated;
+		mask-image: linear-gradient(transparent, black 60%);
+		opacity: 0.85;
+	}
+}
+
+main:has(.hero > .stack:only-child) .hero {
+	min-height: max(27rem, 37.5vw);
+	padding: max(2.5rem, 3.75vw) var(--landing-gutter) max(6rem, 8vw);
+}
+
+main:has(.hero > .stack:only-child) .hero::before {
+	inset: 0;
+	background: var(--project-landscape) 75% bottom / auto 100% no-repeat;
+	image-rendering: pixelated;
+}
+
+@media (min-width: 50rem) and (max-width: 79.999rem) {
+	main:has(.hero > .stack:only-child) .hero::before {
+		background-image: radial-gradient(ellipse 52% 75% at 7% 30%, var(--project-sky) 56%, transparent),
+			var(--project-landscape);
+		background-size: 100% 100%, auto 100%;
+		background-position: center, 68% bottom;
+	}
+}
+
+@media (max-width: 49.999rem) {
+	main:has(.hero > .stack:only-child) .hero {
+		padding-block: clamp(2.5rem, 8vw, 4rem) calc(min(59vw, 21rem) + 1rem);
+	}
+
+	main:has(.hero > .stack:only-child) .hero::before {
+		top: auto;
+		height: min(59vw, 21rem);
+		background-position: right bottom;
+		mask-image: linear-gradient(transparent, black 22%);
+	}
+}

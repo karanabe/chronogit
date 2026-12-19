@@ -1,0 +1,24 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import changes from '../assets/changes.svg';
+import history from '../assets/history.svg';
+import code from '../assets/code.svg';
+
+const icons = { changes, history, code };
+
+interface Props {
+	icon: keyof typeof icons;
+	number: string;
+	href: string;
+	title: string;
+}
+
+const { icon, number, href, title } = Astro.props;
+---
+
+<a class="section-link" href={href}>
+	<img src={icons[icon].src} width="44" height="44" alt="" />
+	<span aria-hidden="true">{number}<Icon name="right-arrow" size="1.25rem" /></span>
+	<h3>{title}</h3>
+	<div><slot /></div>
+</a>

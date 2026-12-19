@@ -67,6 +67,10 @@ Inline math uses single dollar signs and display math uses double dollar signs. 
 
 ## Site configuration
 
+The site adapts [Ridgeline](https://github.com/karanabe/astro-theme-ridgeline/tree/3facc20e486d1abdb6015be38a88ccd9a13087d6) for ChronoGit. Leave `hero.image` unset in both landing pages to share `src/assets/timelines.webp` with the documentation sidebar. The header, favicon, and repository README use `public/chronogit.svg`.
+
+To restore the station artwork and previous logo, set `DOCS_ARTWORK=station` when starting the server or building the site. For example, run `DOCS_ARTWORK=station pnpm build`. Unset the variable to return to the default artwork.
+
 `astro.config.mjs` owns the ChronoGit title, locales, sidebar groups, H2–H4 table of contents, Markdown processing, code theme, and optional publication metadata. `src/content.config.ts` extends Starlight frontmatter with dates and locale-scoped tags.
 
 The repository and site origins are intentionally unset because their canonical public URLs have not been selected. Supply `PUBLIC_REPOSITORY_URL` to enable the GitHub and edit-page links. Supply `PUBLIC_SITE_URL` before publishing so canonical metadata and sitemap URLs are correct. Do not insert a placeholder or assume a hosting provider.
