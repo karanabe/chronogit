@@ -4,6 +4,25 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+## 0.9.1
+
+This release pairs ChronoGit 0.9.1 with `vim-navigation` 0.2.1.
+
+### Fixed
+
+- Keep `h` and `l` in repository search results from moving focus behind the
+  overlay. Horizontal cursor actions in the full-file viewer now move its own
+  cursor even when the Code pane underneath has focus.
+- Prevent setting marks and sending position-based language-server requests
+  for a Code pane covered by another view.
+
+### Changed
+
+- Share navigation and viewport logic between panes and overlays. In-document
+  search now borrows the displayed lines and prepares the query once per scan.
+- Update the locked versions of `serde`, `serde_core`, `serde_derive` and
+  `pin-project-lite` to replace yanked releases.
+
 ## 0.9.0
 
 This release pairs ChronoGit 0.9.0 with `vim-navigation` 0.2.1.
