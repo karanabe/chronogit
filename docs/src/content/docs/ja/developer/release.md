@@ -1,6 +1,7 @@
 ---
 title: リリース手順
 description: 対象の版を検証し、依存するライブラリから順に公開して、配布用アーカイブを確認します。
+updatedAt: 2026-12-20
 tags: [リリース, パッケージ, チェックリスト]
 sidebar:
   order: 3
@@ -28,8 +29,11 @@ cargo install --path . --locked
 cargo audit
 cargo tree --duplicates
 pnpm --dir docs install --frozen-lockfile
+pnpm --dir docs test
 pnpm --dir docs build
 ```
+
+ドキュメントの公開前に、`docs/dist/robots.txt` が `https://chronogit.foundation2.dev/sitemap-index.xml` を指していることを確認します。索引に記載されたサイトマップを開き、英語版と日本語版の各ページが相互にリンクされていることを確認してください。
 
 生成されたドキュメント、依存関係の指摘、公開対象の差分を確認します。保守状況の警告と脆弱性は区別して記録し、更新できるかを調べます。各パッケージの一覧に個人のパス、認証情報、無関係なファイル、内部メモが含まれていないかも確認してください。
 

@@ -17,7 +17,8 @@ pnpm dev
 | `pnpm dev:status` | Show the background server status |
 | `pnpm dev:logs` | Read server logs |
 | `pnpm dev:stop` | Stop the background server |
-| `pnpm build` | Build all pages and Pagefind indexes into `dist/` |
+| `pnpm test` | Check sitemap entries and `robots.txt` across production builds |
+| `pnpm build` | Build the static site and Pagefind indexes into `dist/` |
 | `pnpm preview` | Preview an existing production build |
 
 ## Content layout
@@ -72,21 +73,24 @@ Inline math uses single dollar signs and display math uses double dollar signs. 
 
 ## Site configuration
 
-The site adapts [Ridgeline](https://github.com/karanabe/astro-theme-ridgeline/tree/3facc20e486d1abdb6015be38a88ccd9a13087d6) for ChronoGit. Leave `hero.image` unset in both landing pages to share `src/assets/timelines.webp` with the documentation sidebar. The header, favicon, and repository README use `public/chronogit.svg`.
+The site adapts [Ridgeline](https://github.com/karanabe/astro-theme-ridgeline/tree/3facc20e486d1abdb6015be38a88ccd9a13087d6) for ChronoGit and includes its [sitemap update](https://github.com/karanabe/astro-theme-ridgeline/commit/60324aa2c02b3af3678032de045c455f1ae221e3). Leave `hero.image` unset in both landing pages to share `src/assets/timelines.webp` with the documentation sidebar. The header, favicon, and repository README use `public/chronogit.svg`.
 
 To restore the station artwork and previous logo, set `DOCS_ARTWORK=station` when starting the server or building the site. For example, run `DOCS_ARTWORK=station pnpm build`. Unset the variable to return to the default artwork.
 
-`astro.config.mjs` owns the ChronoGit title, locales, sidebar groups, H2–H4 table of contents, Markdown processing, code theme, and optional publication metadata. `src/content.config.ts` extends Starlight frontmatter with dates and locale-scoped tags.
+`astro.config.mjs` owns the ChronoGit title, locales, sidebar groups, H2–H4 table of contents, Markdown processing, code theme, and public URL. `src/content.config.ts` extends Starlight frontmatter with dates and locale-scoped tags.
 
-The repository and site origins are intentionally unset because their canonical public URLs have not been selected. Supply `PUBLIC_REPOSITORY_URL` to enable the GitHub and edit-page links. Supply `PUBLIC_SITE_URL` before publishing so canonical metadata and sitemap URLs are correct. Do not insert a placeholder or assume a hosting provider.
+The `site` setting in `astro.config.mjs` fixes the public URL at `https://chronogit.foundation2.dev`. Running `pnpm build` generates canonical URLs, the sitemap, and a `robots.txt` pointing to `/sitemap-index.xml` on that domain. No environment variables are required. Set `PUBLIC_REPOSITORY_URL` only if you want to enable the GitHub and edit-page links.
+
+The sitemap links English and Japanese translations. Set `updatedAt` in each translation's frontmatter to the date of its last significant change. The sitemap writes `<lastmod>` as a UTC date (`YYYY-MM-DD`) and omits it when `updatedAt` is missing or blank, even if `publishedAt` is set.
 
 Theme tokens live in `src/styles/theme.css`; typography, content surfaces, responsive layout, and landing-page rules live in `src/styles/site.css`. The custom components provide page metadata, shared desktop/mobile navigation, Mermaid theme synchronization, and the locale-scoped tag explorer. On mobile, Docs and Tags move into the navigation menu; pages without a sidebar use the same compact menu for those links plus the theme and language controls.
 
 ## Validate
 
-Run the production build from `docs/` after changes.
+Run the sitemap tests and production build from `docs/` after changes.
 
 ```sh
+pnpm test
 pnpm build
 ```
 

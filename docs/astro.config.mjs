@@ -5,19 +5,23 @@ import starlight from '@astrojs/starlight';
 import rehypeKatex from 'rehype-katex';
 import remarkMath from 'remark-math';
 import rehypeMermaid from './src/plugins/rehype-mermaid.mjs';
+import sitemap from './src/plugins/sitemap.mjs';
 
 const project = {
 	title: 'ChronoGit',
 	description: 'A terminal UI for exploring Git history, diffs, and source code.',
 };
+const locales = {
+	root: { label: 'English', lang: 'en' },
+	ja: { label: '日本語', lang: 'ja' },
+};
 const repository = process.env.PUBLIC_REPOSITORY_URL?.replace(/\/$/, '');
-const site = process.env.PUBLIC_SITE_URL;
 const useStationArt = process.env.DOCS_ARTWORK === 'station';
 const logo = useStationArt ? '/favicon.png' : '/chronogit.svg';
 
 // https://astro.build/config
 export default defineConfig({
-	...(site ? { site } : {}),
+	site: 'https://chronogit.foundation2.dev',
 	markdown: {
 		processor: unified({
 			remarkPlugins: [remarkMath],
@@ -25,15 +29,13 @@ export default defineConfig({
 		}),
 	},
 	integrations: [
+		sitemap(locales),
 		starlight({
 			title: project.title,
 			description: project.description,
 			logo: { src: `./public${logo}`, alt: '' },
 			favicon: logo,
-			locales: {
-				root: { label: 'English', lang: 'en' },
-				ja: { label: '日本語', lang: 'ja' },
-			},
+			locales,
 			...(repository
 				? {
 						social: [{ icon: 'github', label: 'GitHub', href: repository }],

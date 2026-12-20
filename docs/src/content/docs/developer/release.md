@@ -1,6 +1,7 @@
 ---
 title: Release the workspace crates
 description: Validate a revision, publish dependencies in order and verify a native archive.
+updatedAt: 2026-12-20
 tags: [release, packaging, checklist]
 sidebar:
   order: 3
@@ -28,8 +29,11 @@ cargo install --path . --locked
 cargo audit
 cargo tree --duplicates
 pnpm --dir docs install --frozen-lockfile
+pnpm --dir docs test
 pnpm --dir docs build
 ```
+
+Before publishing the documentation, check that `docs/dist/robots.txt` points to `https://chronogit.foundation2.dev/sitemap-index.xml`. Open the sitemap files listed in the index and verify that they link the English and Japanese pages.
 
 Review the generated documentation, dependency findings and exact diff. Record maintenance warnings separately from vulnerabilities and check upgrade paths. Check each package list for private paths, credentials, unrelated files or internal notes before publishing.
 

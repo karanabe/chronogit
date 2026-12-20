@@ -11,11 +11,13 @@
     "dev:logs": "astro dev logs",
     "start": "astro dev --background",
     "build": "astro build",
+    "test": "node --test",
     "preview": "astro preview",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.2.4",
+    "@astrojs/sitemap": "3.7.3",
     "@astrojs/starlight": "^0.41.10",
     "astro": "^7.1.6",
     "katex": "^0.16.47",
