@@ -21,6 +21,17 @@ pnpm dev
 | `pnpm build` | Build the static site and Pagefind indexes into `dist/` |
 | `pnpm preview` | Preview an existing production build |
 
+## Deploy to Cloudflare Workers
+
+[Wrangler](wrangler.jsonc) serves `dist/` as static assets and uses Astro's `404.html` for missing pages. In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), set the Worker name to `chronogit-docs`, the root directory to `docs/`, the build command to `pnpm build`, and the deploy command to `npx wrangler deploy`.
+
+To check the deployment locally without publishing, run these commands from `docs/` after installing dependencies.
+
+```sh
+pnpm build
+npx wrangler deploy --dry-run
+```
+
 ## Content layout
 
 English is the root locale. Japanese pages use the same relative paths under `/ja/`.
