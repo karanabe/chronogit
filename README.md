@@ -1,8 +1,7 @@
-<p align="center">
-  <img src="docs/public/chronogit.svg" alt="ChronoGit" width="112" height="112" />
-</p>
+<h1 align="center">
+  <img src="docs/public/chronogit-wordmark.svg" alt="ChronoGit" width="520" />
+</h1>
 
-<h1 align="center">ChronoGit</h1>
 <p align="center">Explore Git history, diffs, and source code in the terminal with Vim-style keys.</p>
 
 <p align="center">

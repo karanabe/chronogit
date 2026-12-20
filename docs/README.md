@@ -85,7 +85,9 @@ Inline math uses single dollar signs and display math uses double dollar signs. 
 
 ## Site configuration
 
-The site adapts [Ridgeline](https://github.com/karanabe/astro-theme-ridgeline/tree/3facc20e486d1abdb6015be38a88ccd9a13087d6) for ChronoGit and includes its [sitemap update](https://github.com/karanabe/astro-theme-ridgeline/commit/60324aa2c02b3af3678032de045c455f1ae221e3). Leave `hero.image` unset in both landing pages to share `src/assets/timelines.webp` with the documentation sidebar. The header, favicon, and repository README use `public/chronogit.svg`.
+The site adapts [Ridgeline](https://github.com/karanabe/astro-theme-ridgeline/tree/3facc20e486d1abdb6015be38a88ccd9a13087d6) for ChronoGit and includes its [sitemap update](https://github.com/karanabe/astro-theme-ridgeline/commit/60324aa2c02b3af3678032de045c455f1ae221e3). Leave `hero.image` unset in both landing pages to share `src/assets/timelines.webp` with the documentation sidebar.
+
+The header and favicon use `public/chronogit.svg`. The repository README uses `public/chronogit-wordmark.svg`, which pairs the same mark with the project name on a white background. When updating the mark, keep both SVGs in sync.
 
 To restore the station artwork and previous logo, set `DOCS_ARTWORK=station` when starting the server or building the site. For example, run `DOCS_ARTWORK=station pnpm build`. Unset the variable to return to the default artwork.
 
