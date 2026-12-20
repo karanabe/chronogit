@@ -3,110 +3,98 @@
 </p>
 
 <h1 align="center">ChronoGit</h1>
-<h3 align="center">A terminal UI for exploring Git history, diffs, and source code.</h3>
+<p align="center">Explore Git history, diffs, and source code in the terminal with Vim-style keys.</p>
 
-ChronoGit brings unstaged changes, commit history and graphs, repository search,
-and syntax-highlighted source code into one Vim-oriented terminal interface. Browsing reads your repository. Use `Space b` from Changes, History, Graph, or
-Code to switch an existing local branch; this updates HEAD, the index, and the
-working tree while preserving local changes or reporting conflicts. Select with
-`j`/`k`, press `Enter` to switch, or `q`/`Esc` to cancel.
+<p align="center">
+  <a href="https://chronogit.foundation2.dev/">Documentation</a> ·
+  <a href="https://chronogit.foundation2.dev/ja/" lang="ja">日本語ドキュメント</a> ·
+  <a href="https://chronogit.foundation2.dev/reference/keys/">Keyboard shortcuts</a>
+</p>
 
-![ChronoGit History view showing commits, changed files, and a syntax-highlighted diff](docs/src/assets/screenshots/ChronoGit1.png)
+Use ChronoGit to review unstaged edits or trace a file through its history.
+Select a commit to read its message, inspect the patch, and open the full file
+at that revision without checking it out.
+
+![ChronoGit History showing commits, changed files, and the diff for src/git/command.rs](docs/src/assets/screenshots/ChronoGit1.png)
 
 ## Quick start
 
-### Requirements
+ChronoGit runs on Linux and macOS. You’ll need Git on your `PATH`, Rust 1.88
+or later with Cargo, and an interactive terminal at least 80 columns wide
+and 24 rows tall.
 
-- Linux or macOS
-- Rust 1.88 or newer
-- Git available on `PATH`
-- An interactive terminal at least 80 columns by 24 rows
-
-Install the published release with Cargo:
-
-```bash
+```sh
 cargo install chronogit --locked
 ```
 
-Then open a Git repository:
+Open **History** from any directory in a Git working tree. You can inspect
+a past commit even when you have no local edits.
 
-```bash
-chronogit /path/to/repository
-```
-
-When run inside a repository, the path can be omitted:
-
-```bash
-chronogit
-```
-
-ChronoGit starts in the **Changes** view. Press `F1` for the complete key guide
-for your installed version, use `j` / `k` to move, `Enter` to open an item, `q`
-to go back, and `Q` or `Ctrl-C` to quit.
-
-To start in another view:
-
-```bash
+```sh
 chronogit --view history
-chronogit --view graph
-chronogit --view code
 ```
 
-To install the current checkout instead of the published release, run this from
-the repository root:
+1. Use `j` and `k` to select a commit. Its message appears below the file list.
+2. Press `Enter` to focus **Changed files** and preview the diff. Select a file
+   and press `Enter` again to enlarge its diff.
+3. Press `q` to return to the file list or `F1` for help. Quit with `Q` or `Ctrl-C`.
 
-```bash
-cargo install --path . --locked
-```
+The [first diff walkthrough](https://chronogit.foundation2.dev/guides/getting-started/)
+uses a real commit from this repository to show how to spot a dependency update.
 
-See the [getting-started guide](docs/src/content/docs/guides/getting-started.md)
-for platform support, upgrade notes, and the complete first-run walkthrough.
+## Explore a repository
 
-## What you can explore
+Run `chronogit` to open **Changes** in the current repository, or pass a path
+with `chronogit /path/to/repository`. You can also start directly in **History**,
+**Graph**, or **Code** with `--view history`, `--view graph`, or `--view code`.
 
-- **Changes:** select an unstaged or untracked file in the top pane and read
-  its diff in the bottom pane.
-- **History:** read commits, full messages, changed files, trees, and patches.
-  The bottom pane starts with the commit message; `Space m` toggles message/diff,
-  and `Enter` on a commit shows its diff. Returning to Commits restores the message; other pane moves preserve the preview.
-- **Graph:** follow commit parent relationships across branch lanes.
-- **Code:** browse the working tree and read syntax-highlighted files.
-- **Search:** find repository files or fixed text, then inspect the matching
-  file and its history.
+To switch views while browsing, press and release `Space`, then press the number.
 
-Optional language-server profiles add hover, symbol, and definition navigation
-for trusted repositories. Language servers are never downloaded or started
-unless you explicitly enable them.
+| View | Keys | What you can do |
+| --- | --- | --- |
+| [Changes](https://chronogit.foundation2.dev/guides/changes/) | `Space 1` | Review unstaged edits and untracked files. Press `r` to refresh after a save. |
+| [History](https://chronogit.foundation2.dev/guides/history/) | `Space 2` | Switch between the commit message and diff with `Space m`. Press `Space v` in a diff to read the full file. |
+| [Graph](https://chronogit.foundation2.dev/guides/history/#graph) | `Space 3` | Follow the lines from a merge to its parents. Press `Enter` on a commit to see what changed. |
+| [Code](https://chronogit.foundation2.dev/guides/code-viewer/) | `Space 4` | Browse the working tree, read syntax-highlighted files, and mark lines to revisit. |
 
-## Documentation
+[Search the working tree](https://chronogit.foundation2.dev/guides/search/)
+by file path with `Space f` or by literal text with `Space g`. In **Code**,
+opening a text match takes you to that line. In the other views, opening a
+result shows the current file alongside its commit history.
 
-- [Getting started](docs/src/content/docs/guides/getting-started.md)
-- [Changes](docs/src/content/docs/guides/changes.md),
-  [history](docs/src/content/docs/guides/history.md),
-  [code browsing](docs/src/content/docs/guides/code-viewer.md), and
-  [search](docs/src/content/docs/guides/search.md)
-- [Navigation and layout](docs/src/content/docs/guides/navigation.md)
-- [CLI reference](docs/src/content/docs/reference/cli.md) and
-  [keymap configuration](docs/src/content/docs/reference/keymap.md)
-- [Safety, limits, and non-goals](docs/src/content/docs/reference/safety-and-limits.md)
-- [Troubleshooting](docs/src/content/docs/troubleshooting/common-problems.md)
-- [Using ChronoGit alongside coding agents](docs/src/content/docs/guides/agents.md)
+## What can change your working tree?
 
-Japanese documentation is available under
-[`docs/src/content/docs/ja/`](docs/src/content/docs/ja/).
+Browsing and searching are read-only. Use the following features only in
+repositories you trust.
 
-## `vim-navigation`
+- Press `Space b` to list [local branches](https://chronogit.foundation2.dev/guides/navigation/#switch-a-local-branch).
+  Press `q` or `Esc` to cancel. Confirming another branch with `Enter` updates
+  `HEAD`, the index, and the working tree. Git keeps compatible edits and
+  reports conflicts.
+- [Language servers](https://chronogit.foundation2.dev/reference/lsp/) provide
+  hover information, symbols, and jumps to definitions. ChronoGit never
+  downloads servers and starts one only if you enable it with `--lsp`.
+  A server can run project tools and write files.
 
-This workspace also contains `vim-navigation`, a terminal-framework-independent
-Rust library for Vim-compatible motion and modal text-input state. ChronoGit
-users do not need to configure it. Library users should start with the
-[`vim-navigation` README](crates/vim-navigation/README.md) and its
-[compatibility contract](crates/vim-navigation/COMPATIBILITY.md).
+## Guides and reference
+
+- [Move between views and panes](https://chronogit.foundation2.dev/guides/navigation/)
+- [Review a coding agent’s edits](https://chronogit.foundation2.dev/guides/agents/)
+- [Command-line options and settings](https://chronogit.foundation2.dev/reference/cli/)
+- [Customize key bindings](https://chronogit.foundation2.dev/reference/keymap/)
+- [Safety and limits](https://chronogit.foundation2.dev/reference/safety-and-limits/)
+- [Troubleshooting](https://chronogit.foundation2.dev/troubleshooting/common-problems/)
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the contributor workflow and
-[DEVELOPMENT.md](DEVELOPMENT.md) for architecture and module boundaries.
+To install from a local checkout, run `cargo install --path . --locked` at
+the repository root. See the [contribution guide](CONTRIBUTING.md) for checks
+and the [development guide](DEVELOPMENT.md) for architecture and module boundaries.
+
+ChronoGit uses [`vim-navigation`](crates/vim-navigation/README.md), a standalone
+Rust library for Vim motions and modal text input. Its
+[compatibility guide](crates/vim-navigation/COMPATIBILITY.md) lists the supported
+commands and how they’re tested.
 
 ### License
 

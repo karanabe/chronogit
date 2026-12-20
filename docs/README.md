@@ -1,10 +1,11 @@
 # ChronoGit documentation site
 
-This directory builds the English and Japanese documentation with Astro Starlight. To try ChronoGit, start with [Read your first diff](src/content/docs/guides/getting-started.md) or [はじめての差分確認](src/content/docs/ja/guides/getting-started.md).
+Read the published documentation in [English](https://chronogit.foundation2.dev/) or [日本語](https://chronogit.foundation2.dev/ja/).
+To try ChronoGit, follow [Read your first diff](https://chronogit.foundation2.dev/guides/getting-started/) or [はじめての差分確認](https://chronogit.foundation2.dev/ja/guides/getting-started/).
 
 ## Work locally
 
-Use [pnpm](https://pnpm.io/) and a Node.js version supported by the locked Astro release. Run these commands from `docs/` to start the background server.
+This directory contains the Astro Starlight site for both languages. Use [pnpm](https://pnpm.io/) and a Node.js version supported by the locked Astro release. Run these commands from `docs/` to start the background server.
 
 ```sh
 pnpm install --frozen-lockfile

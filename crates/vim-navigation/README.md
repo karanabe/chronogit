@@ -161,8 +161,8 @@ Its normal application context reserves Space as a leader, so its default
 adapter omits standalone Space/`RightWrap` while keeping `l` and Right. Search
 prompts treat Space and `jj` as literal text. These application choices do not
 remove the library's Vim Space motion or default editable-buffer `jj` contract.
-See the [ChronoGit architecture](https://github.com/karanabe/chronogit/blob/master/docs/src/content/docs/developer/architecture.md)
-for that integration boundary.
+The [ChronoGit architecture guide](https://chronogit.foundation2.dev/developer/architecture/#text-input-and-rendering)
+explains how the application uses the library.
 
 [`COMPATIBILITY.md`](https://github.com/karanabe/chronogit/blob/master/crates/vim-navigation/COMPATIBILITY.md) records the fixed Vim reference and
 comparison conditions, supported command inventory, executable
