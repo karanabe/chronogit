@@ -1090,12 +1090,12 @@ fn with_stderr(error: LspError, tail: &Mutex<VecDeque<u8>>) -> LspError {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
-    use std::path::Path;
     use std::sync::Arc;
     use std::time::Duration;
 
     use serde_json::json;
     use tokio::io::{BufReader, duplex, split};
+    #[cfg(unix)]
     use tokio::process::Command;
     use tokio::sync::Mutex;
 
@@ -1316,7 +1316,7 @@ mod tests {
         let result = session
             .hover(
                 LspOperationId::new(7),
-                Path::new("/tmp/example.rs"),
+                &directory.path().join("example.rs"),
                 "界Action\n",
                 SourcePosition::new(0, "界".len()),
             )
@@ -1389,7 +1389,7 @@ mod tests {
         let symbols = session
             .document_symbols(
                 LspOperationId::new(8),
-                Path::new("/tmp/example.rs"),
+                &directory.path().join("example.rs"),
                 "fn historical() {}\n",
             )
             .await

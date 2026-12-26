@@ -143,14 +143,13 @@ checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
 name = "chronogit"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
- "bstr",
+ "chronogit-core",
  "clap",
  "crossterm",
  "futures-util",
  "ratatui",
- "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -160,6 +159,16 @@ dependencies = [
  "unicode-width",
  "url",
  "vim-navigation",
+]
+
+[[package]]
+name = "chronogit-core"
+version = "0.11.0"
+dependencies = [
+ "bstr",
+ "rustix",
+ "tempfile",
+ "windows-sys",
 ]
 
 [[package]]

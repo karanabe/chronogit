@@ -1,13 +1,14 @@
+#[cfg(unix)]
 use std::ffi::OsString;
 use std::fs;
 use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 #[cfg(unix)]
 use std::os::unix::ffi::OsStringExt;
-#[cfg(unix)]
-use std::os::unix::process::ExitStatusExt;
 
 use chronogit::domain::{
     ChangeKind, CommitBaseline, CommitPage, DiffDocument, DiffTarget, FileDocument, FileRevision,
@@ -29,6 +30,7 @@ fn commit_limit(limit: usize) -> NonZeroUsize {
     NonZeroUsize::new(limit).unwrap_or_else(|| panic!("commit limit must be non-zero"))
 }
 
+#[cfg(unix)]
 #[test]
 fn local_branches_handle_empty_detached_and_non_utf8_names() {
     let repository = TestRepository::new();
@@ -139,6 +141,7 @@ fn branch_switch_preserves_conflicting_staged_unstaged_and_untracked_changes() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn branch_switch_keeps_compatible_changes_and_does_not_run_hooks() {
     use std::os::unix::fs::PermissionsExt;
@@ -334,6 +337,7 @@ impl TestRepository {
             .unwrap_or_else(|error| panic!("could not create temporary directory: {error}"));
         let repository = Self { directory };
         repository.git(&["init", "-b", "main"]);
+        repository.git(&["config", "core.autocrlf", "false"]);
         repository.git(&["config", "user.name", "ChronoGit Tests"]);
         repository.git(&["config", "user.email", "chronogit@example.invalid"]);
         repository
@@ -397,7 +401,7 @@ fn custom_runners_can_report_complete_and_truncated_output() {
         ) -> Result<CommandOutput, GitError> {
             if matches!(command, GitCommand::Status) {
                 Ok(CommandOutput::new(
-                    std::process::ExitStatus::from_raw(0),
+                    std::process::ExitStatus::default(),
                     self.0.clone(),
                     CommandStream::Complete(Vec::new()),
                 ))
@@ -431,6 +435,7 @@ fn custom_runners_can_report_complete_and_truncated_output() {
     ));
 }
 
+#[cfg(unix)]
 #[test]
 fn discovery_preserves_trailing_newlines_in_the_repository_name() {
     let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("tempdir: {error}"));
@@ -822,7 +827,11 @@ fn discovers_linked_worktree_root() {
     let service = GitService::discover(SystemGitRunner, &nested)
         .unwrap_or_else(|error| panic!("could not discover linked worktree: {error}"));
     assert_eq!(
-        service.root().as_path(),
+        service
+            .root()
+            .as_path()
+            .canonicalize()
+            .unwrap_or_else(|error| panic!("{error}")),
         linked_path
             .canonicalize()
             .unwrap_or_else(|error| panic!("could not canonicalize linked path: {error}"))
@@ -1146,6 +1155,7 @@ fn reads_worktree_history_message_diff_and_tree() {
     assert_eq!(children[0].name().display(), "lib.rs");
 }
 
+#[cfg(unix)]
 #[test]
 fn preserves_space_tab_and_unicode_paths() {
     let repository = TestRepository::new();

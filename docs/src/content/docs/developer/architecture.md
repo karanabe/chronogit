@@ -8,6 +8,20 @@ sidebar:
 
 In the [first diff walkthrough](/guides/getting-started/), pressing `j` in **Changed files** moves the selection from `Cargo.lock` to `Cargo.toml`. The selection can change before Git returns the patch. ChronoGit therefore tracks which request belongs to the current selection.
 
+## Shared Git library
+
+Both the terminal and external Rust applications use `crates/chronogit-core`.
+Paths beginning with `git/` and Git domain types under `domain/` below are
+relative to that crate's `src/`. Language-server types stay in the application.
+The Core library supports native Windows with Git for Windows, Linux and macOS.
+
+Use `ReadOnlyRepository::discover(SystemGitRunner, start)` from
+`chronogit_core::git`. Call `status()` for HEAD, the current branch and all
+changed sides. A partially staged file has two rows. Pass the selected row to
+`change_diff()`. The TUI uses `changes()` for unstaged and untracked rows
+and enables `branch-switch` for confirmed switches. The standalone client
+in `examples/core-client` depends only on Core.
+
 ## Follow a request
 
 ```mermaid

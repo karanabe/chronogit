@@ -2236,7 +2236,6 @@ fn document_overlay(area: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
@@ -2263,7 +2262,7 @@ mod tests {
     };
 
     fn state() -> AppState {
-        let root = RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+        let root = RepositoryRoot::new(std::env::temp_dir().join("repo"))
             .unwrap_or_else(|error| panic!("{error}"));
         AppState::new(root, AppView::Changes)
     }
@@ -2700,6 +2699,7 @@ mod tests {
             revision: FileRevision::WorkingTree,
             path,
             result: Ok(FileDocument::Unavailable {
+                reason: crate::domain::UnavailableReason::Missing,
                 summary: "File does not exist in the current working tree".to_owned(),
             }),
         });
@@ -2851,7 +2851,7 @@ mod tests {
         let mut terminal = Terminal::new(backend)
             .unwrap_or_else(|error| panic!("could not create terminal: {error}"));
         let mut state = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("root: {error}")),
             AppView::Code,
         );
@@ -2878,7 +2878,7 @@ mod tests {
     #[test]
     fn renders_code_tree_preview_and_full_content_overlay() {
         let mut state = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("{error}")),
             AppView::Code,
         );
@@ -3182,7 +3182,7 @@ mod tests {
     #[test]
     fn renders_the_selected_commit_baseline_in_the_footer() {
         let mut state = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("{error}")),
             AppView::History,
         );
@@ -3209,7 +3209,7 @@ mod tests {
     #[test]
     fn history_uses_three_full_width_rows_even_at_minimum_width() {
         let mut state = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("{error}")),
             AppView::History,
         );
@@ -3279,7 +3279,7 @@ mod tests {
     #[test]
     fn commit_details_uses_commit_list_body_and_changed_file_rows() {
         let mut state = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("{error}")),
             AppView::CommitDetails,
         );
@@ -3824,7 +3824,7 @@ mod tests {
             "graph subject".to_owned(),
         );
         let mut graph = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("{error}")),
             AppView::Graph,
         );

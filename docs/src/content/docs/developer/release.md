@@ -1,7 +1,7 @@
 ---
 title: Release the workspace crates
 description: Validate a revision, publish dependencies in order and verify a native archive.
-updatedAt: 2026-12-20
+updatedAt: 2026-12-26
 tags: [release, packaging, checklist]
 sidebar:
   order: 3
@@ -9,7 +9,7 @@ sidebar:
 
 ## Decide what to publish
 
-- **ChronoGit only** — if the required `vim-navigation` release is already on crates.io, skip the library publication step.
+- **ChronoGit only** — if the required `chronogit-core` and `vim-navigation` releases are already on crates.io, skip the library publication step.
 - **Library changes** — choose a new library version and update ChronoGit’s dependency requirement to the first release containing the APIs it needs. Keep the relative `path` for workspace builds.
 
 A local build uses the path dependency. The packaged application resolves the version from crates.io. This is why the application packaging check must run after the library is available.
@@ -43,7 +43,13 @@ Review the generated documentation, dependency findings and exact diff. Record m
 Only an authorized maintainer should run a publication command. Check the crates.io account, crate name, version, file list and dry run on the same revision first. A published version cannot be reused.
 :::
 
-### Library, if changed
+### chronogit-core, if changed
+
+Verify the standalone package with `cargo package -p chronogit-core --locked`.
+For application release checks, wait until the required Core version is on
+crates.io and omit the local patch used by CI.
+
+### vim-navigation, if changed
 
 ```sh
 cargo package -p vim-navigation --list

@@ -23,11 +23,13 @@ pub(crate) fn parse_patch(input: &[u8], completeness: OutputCompleteness) -> Dif
         input
     };
     let text = retained.to_str_lossy();
-    if let Some(summary) = text.lines().find(|line| {
-        line.starts_with("Binary files ")
-            || *line == "GIT binary patch"
-            || line.starts_with("Binary file ")
-    }) {
+    if !completeness.is_truncated()
+        && let Some(summary) = text.lines().find(|line| {
+            line.starts_with("Binary files ")
+                || *line == "GIT binary patch"
+                || line.starts_with("Binary file ")
+        })
+    {
         return DiffDocument::Binary {
             summary: summary.to_owned(),
         };

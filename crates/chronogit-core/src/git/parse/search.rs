@@ -5,13 +5,12 @@ use bstr::ByteSlice;
 use crate::domain::{LineNumber, RepoPath, SearchHit};
 use crate::git::GitError;
 
-pub(crate) fn parse_file_paths(input: &[u8]) -> Result<Vec<SearchHit>, GitError> {
+pub(crate) fn parse_file_paths(input: &[u8]) -> Result<Vec<RepoPath>, GitError> {
     input
         .split(|byte| *byte == 0)
         .filter(|field| !field.is_empty())
         .map(|field| {
             RepoPath::from_bytes(field.to_vec())
-                .map(SearchHit::file)
                 .map_err(|detail| GitError::parse("repository file list", detail.to_string()))
         })
         .collect()
@@ -63,16 +62,24 @@ mod tests {
 
     #[test]
     fn parses_nul_delimited_files_and_grep_records() {
-        let files = parse_file_paths(b"src/main.rs\0weird\nname.txt\0")
+        let files = parse_file_paths(b"src/main.rs\0weird name.txt\0")
             .unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(files.len(), 2);
-        assert_eq!(files[1].path().as_bytes(), b"weird\nname.txt");
+        assert_eq!(files[1].as_bytes(), b"weird name.txt");
 
         let matches = parse_grep_matches(b"src/main.rs\x0012\0let needle = true;\n")
             .unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].line().map(LineNumber::value), Some(12));
         assert_eq!(matches[0].preview(), "let needle = true;");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn newline_in_a_path_is_not_a_record_separator() -> Result<(), crate::git::GitError> {
+        let paths = parse_file_paths(b"weird\nname.txt\0")?;
+        assert_eq!(paths[0].as_bytes(), b"weird\nname.txt");
+        Ok(())
     }
 
     #[test]

@@ -562,7 +562,6 @@ pub(crate) fn reveal_viewport(state: &mut AppState, height: usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use crate::app::{
         Action, AppEffect, AppState, AppView, Event, FocusedPane, GitEffect, LoadState, LspEffect,
@@ -593,7 +592,7 @@ mod tests {
     }
 
     fn diff_state() -> AppState {
-        let root = RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+        let root = RepositoryRoot::new(std::env::temp_dir().join("repo"))
             .unwrap_or_else(|error| panic!("root: {error}"));
         let mut state = AppState::new(root, AppView::History);
         state.history_preview = crate::app::HistoryPreview::Diff;

@@ -5,7 +5,8 @@ use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
 use std::path::{Path, PathBuf};
 
-use bstr::{BString, ByteSlice};
+#[cfg(unix)]
+use bstr::BString;
 
 #[cfg(unix)]
 use std::os::unix::ffi::OsStringExt;
@@ -71,9 +72,10 @@ impl TryFrom<PathBuf> for RepositoryRoot {
 /// A validated path relative to a [`RepositoryRoot`].
 ///
 /// The value retains Git's raw bytes on Unix. It cannot be empty, absolute,
-/// contain NUL, or contain empty, `.` or `..` components.
+/// contain NUL, or contain empty, `.` or `..` components. Windows accepts UTF-8
+/// Git paths with forward slashes and rejects Win32 aliases and device names.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct RepoPath(BString);
+pub struct RepoPath(#[cfg(unix)] BString, #[cfg(windows)] String);
 
 /// A failed [`RepoPath`] validation rule.
 #[non_exhaustive]
@@ -87,6 +89,8 @@ pub enum RepoPathError {
     Absolute,
     /// The path contains an empty, current-directory, or parent component.
     InvalidComponent,
+    /// The name is unrepresentable or ambiguous on this operating system.
+    UnsupportedName,
 }
 
 impl Display for RepoPathError {
@@ -95,6 +99,7 @@ impl Display for RepoPathError {
             Self::Empty => "repository path must not be empty",
             Self::ContainsNul => "repository path must not contain NUL",
             Self::Absolute => "repository path must be relative",
+            Self::UnsupportedName => "unsupported repository path on this platform",
             Self::InvalidComponent => {
                 "repository path must not contain empty, dot, or parent components"
             }
@@ -127,7 +132,16 @@ impl RepoPath {
         {
             return Err(RepoPathError::InvalidComponent);
         }
-        Ok(Self(BString::from(bytes)))
+        #[cfg(unix)]
+        return Ok(Self(BString::from(bytes)));
+        #[cfg(windows)]
+        {
+            let path = String::from_utf8(bytes).map_err(|_| RepoPathError::UnsupportedName)?;
+            if path.split('/').any(invalid_windows_component) {
+                return Err(RepoPathError::UnsupportedName);
+            }
+            Ok(Self(path))
+        }
     }
 
     /// Returns the original Git path bytes.
@@ -139,29 +153,67 @@ impl RepoPath {
     /// Returns a lossy UTF-8 representation intended only for presentation.
     #[must_use]
     pub fn display(&self) -> String {
-        self.0.to_str_lossy().into_owned()
+        String::from_utf8_lossy(self.as_bytes()).into_owned()
     }
 
     /// Appends a validated child path while preserving raw bytes.
     #[must_use]
     pub fn join(&self, child: &Self) -> Self {
-        let mut bytes = self.0.to_vec();
-        bytes.push(b'/');
-        bytes.extend_from_slice(child.as_bytes());
-        Self(BString::from(bytes))
+        #[cfg(unix)]
+        {
+            let mut bytes = self.0.to_vec();
+            bytes.push(b'/');
+            bytes.extend_from_slice(child.as_bytes());
+            Self(BString::from(bytes))
+        }
+        #[cfg(windows)]
+        {
+            Self(format!("{}/{}", self.0, child.0))
+        }
     }
 
-    #[cfg(unix)]
-    /// Converts the raw path bytes into a Unix operating-system string.
+    /// Returns the exact Git path for use as one operating-system argument.
     #[must_use]
     pub fn to_os_string(&self) -> OsString {
-        OsString::from_vec(self.0.to_vec())
+        #[cfg(unix)]
+        return OsString::from_vec(self.0.to_vec());
+        #[cfg(windows)]
+        return OsString::from(&self.0);
     }
+}
+
+#[cfg(windows)]
+fn invalid_windows_component(part: &str) -> bool {
+    if part.ends_with([' ', '.'])
+        || part.contains(['\\', ':', '<', '>', '"', '|', '?', '*'])
+        || part.bytes().any(|byte| byte < 32)
+    {
+        return true;
+    }
+    // A device name still denotes a device with a file extension.
+    let stem = part
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+        .is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
 }
 
 impl Display for RepoPath {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        self.0.to_str_lossy().fmt(formatter)
+        String::from_utf8_lossy(self.as_bytes()).fmt(formatter)
     }
 }
 
@@ -200,6 +252,29 @@ mod tests {
         assert!(RepoPath::from_bytes(b"src/../outside".to_vec()).is_err());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn rejects_windows_escapes_aliases_and_lossy_names() {
+        for name in [
+            r"..\secret",
+            r"a\..\b",
+            r"C:\outside",
+            "D:relative",
+            r"\\server\share",
+            r"\\?\C:\file",
+            "dir/file:stream",
+            "a/.. /file",
+            "x.",
+            "a/NUL.txt",
+            "COM¹",
+            "lpt2.foo",
+        ] {
+            assert!(RepoPath::try_from(name.as_bytes()).is_err(), "{name}");
+        }
+        assert!(RepoPath::from_bytes(vec![0xff]).is_err());
+    }
+
+    #[cfg(unix)]
     #[test]
     fn path_join_preserves_raw_bytes() {
         let parent =

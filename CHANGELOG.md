@@ -4,6 +4,30 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+## 0.11.0
+
+This release pairs ChronoGit 0.11.0 with `chronogit-core` 0.11.0 and
+`vim-navigation` 0.2.1.
+
+### Added
+
+- Use `chronogit-core` to browse repositories from Rust applications on
+  Linux, macOS and native Windows with Git for Windows. The default build
+  exposes read-only operations without terminal or language-server dependencies.
+- Inspect HEAD and staged, unstaged and untracked changes with `status()`.
+  Partially staged paths have separate rows and patches via `change_diff()`.
+- Read numbered display lines and complete UTF-8 source separately. File
+  and patch results report truncation.
+
+### Changed
+
+- The terminal shares Core's Git runner and domain types through the existing
+  `chronogit::git` and `chronogit::domain` paths. It keeps the unstaged and
+  untracked Changes view and enables the optional `branch-switch` feature.
+- Update exhaustive `GitCommand` matches for `RepositoryStatus`, `StagedDiff`
+  and `RevisionEntry`. When constructing `FileDocument::Binary` or
+  `FileDocument::Unavailable`, supply `truncated` or `reason` respectively.
+
 ## 0.10.0
 
 This release pairs ChronoGit 0.10.0 with `vim-navigation` 0.2.1.

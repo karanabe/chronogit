@@ -173,7 +173,8 @@ mod tests {
 
     fn state(view: AppView) -> AppState {
         AppState::new(
-            RepositoryRoot::new("/tmp/repo".into()).unwrap_or_else(|e| panic!("{e}")),
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
+                .unwrap_or_else(|e| panic!("{e}")),
             view,
         )
     }

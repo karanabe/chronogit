@@ -1,7 +1,5 @@
 //! Keyboard-to-render regression tests for retained viewport positions.
 
-use std::path::PathBuf;
-
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -22,8 +20,8 @@ fn path(index: usize) -> RepoPath {
 }
 
 fn fixture(view: AppView, focus: FocusedPane, width: u16, height: u16) -> AppState {
-    let root =
-        RepositoryRoot::new(PathBuf::from("/tmp/repo")).unwrap_or_else(|error| panic!("{error}"));
+    let root = RepositoryRoot::new(std::env::temp_dir().join("repo"))
+        .unwrap_or_else(|error| panic!("{error}"));
     let mut state = AppState::new(root, view);
     state.focus = focus;
     state.history_preview = HistoryPreview::Diff;

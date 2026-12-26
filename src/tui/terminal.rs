@@ -102,6 +102,10 @@ mod tests {
     use super::{emit_restore, install_panic_hook_with};
 
     #[test]
+    #[cfg_attr(
+        windows,
+        ignore = "Crossterm restores console modes via Win32 rather than ANSI bytes"
+    )]
     fn restore_sequence_shows_the_cursor_and_leaves_the_alternate_screen() {
         let mut output = Vec::new();
         emit_restore(&mut output)

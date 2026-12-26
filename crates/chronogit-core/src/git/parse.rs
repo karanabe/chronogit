@@ -18,5 +18,5 @@ pub(crate) use log::parse_commits;
 pub(crate) use name_status::parse_changed_files;
 pub(crate) use patch::parse_patch;
 pub(crate) use search::{parse_file_paths, parse_grep_matches};
-pub(crate) use status::parse_status;
+pub(crate) use status::{parse_repository_status, parse_status};
 pub(crate) use tree::parse_tree_entries;

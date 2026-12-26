@@ -1,5 +1,4 @@
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
 
 use super::{apply_action, apply_event};
 use crate::app::{
@@ -13,8 +12,8 @@ use crate::domain::{
 };
 
 fn state() -> AppState {
-    let root =
-        RepositoryRoot::new(PathBuf::from("/tmp/repo")).unwrap_or_else(|error| panic!("{error}"));
+    let root = RepositoryRoot::new(std::env::temp_dir().join("repo"))
+        .unwrap_or_else(|error| panic!("{error}"));
     AppState::new(root, AppView::Changes)
 }
 

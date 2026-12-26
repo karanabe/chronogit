@@ -1,28 +1,26 @@
 //! Domain-level repository operations built on the typed Git runner boundary.
 
-use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::Read;
 use std::num::NonZeroUsize;
-use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(unix)]
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStringExt;
 
+use super::worktree::{CurrentFile, open_current_file, open_root};
 use bstr::ByteSlice;
-use rustix::fs::{FileType, Mode, OFlags};
-use rustix::io::Errno;
 
 use crate::domain::{
-    ChangedFile, CommitBaseline, CommitMessage, CommitPage, CommitSummary, DiffDocument,
-    DiffTarget, FileDocument, FileRevision, LocalBranch, ObjectId, RepoPath, RepositoryRoot,
-    SearchHit, TextFileDocument, TreeEntry, WorktreeChange, WorktreeDiffKind,
+    ChangeArea, ChangedFile, CommitBaseline, CommitMessage, CommitPage, CommitSummary,
+    DiffDocument, DiffTarget, FileDocument, FileRevision, LocalBranch, ObjectId, RepoPath,
+    RepositoryRoot, RepositoryStatus, SearchHit, TextFileDocument, TreeEntry, UnavailableReason,
+    WorktreeChange, WorktreeDiffKind,
 };
 use crate::git::parse::{
     parse_changed_files, parse_commits, parse_file_paths, parse_grep_matches, parse_patch,
-    parse_status, parse_tree_entries,
+    parse_repository_status, parse_status, parse_tree_entries,
 };
 use crate::git::{CommandOutput, GitCommand, GitError, GitRunner, OutputCompleteness};
 
@@ -45,20 +43,35 @@ impl SourceRetention {
     }
 }
 
+/// Browsing access. Exact, complete UTF-8 is retained by default.
+/// This type has no switch method, even with the `branch-switch` feature.
+///
+/// ```compile_fail
+/// use chronogit_core::{domain::LocalBranch, git::ReadOnlyRepository};
+/// fn cannot_switch(repo: &ReadOnlyRepository, branch: &LocalBranch) {
+///     repo.switch_branch(branch);
+/// }
+/// ```
+pub type ReadOnlyRepository<R = crate::git::SystemGitRunner> = Repository<R, false>;
+
+/// Compatibility API for the TUI. With `branch-switch` this also permits
+/// explicit switches. Call [`Self::enable_exact_source`] to retain original text.
+pub type GitService<R> = Repository<R, true>;
+
 /// A discovered, non-bare repository accessed through a [`GitRunner`].
 ///
 /// The service owns the absolute worktree root and is the only component that
 /// combines typed commands, bounded output, parsers, and domain comparison
 /// policy. Explicit local-branch switching is its only repository mutation.
 #[derive(Debug)]
-pub struct GitService<R> {
+pub struct Repository<R, const CAN_SWITCH: bool> {
     runner: R,
     root: RepositoryRoot,
-    worktree: OwnedFd,
+    worktree: File,
     retain_exact_source: AtomicBool,
 }
 
-impl<R: GitRunner> GitService<R> {
+impl<R: GitRunner, const CAN_SWITCH: bool> Repository<R, CAN_SWITCH> {
     /// Resolves `start` to a non-bare worktree and constructs its service.
     ///
     /// `start` may be the worktree root or any directory beneath it.
@@ -95,7 +108,12 @@ impl<R: GitRunner> GitService<R> {
             ));
         }
         #[cfg(unix)]
-        let path = std::path::PathBuf::from(OsString::from_vec(raw.to_vec()));
+        let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(raw.to_vec()));
+        #[cfg(windows)]
+        let path = std::path::PathBuf::from(
+            std::str::from_utf8(raw.strip_suffix(b"\r").unwrap_or(raw))
+                .map_err(|_| GitError::parse("repository root", "invalid UTF-8 path"))?,
+        );
         let root = RepositoryRoot::new(path)
             .map_err(|detail| GitError::parse("repository root", detail.to_string()))?;
         let bare = runner.run(Some(&root), &GitCommand::IsBare)?;
@@ -107,21 +125,17 @@ impl<R: GitRunner> GitService<R> {
                 env!("CARGO_PKG_VERSION")
             )));
         }
-        let worktree = rustix::fs::open(
-            root.as_path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(|source| filesystem_error("open repository root", source))?;
+        let worktree = open_root(root.as_path())?;
         Ok(Self {
             runner,
             root,
             worktree,
-            retain_exact_source: AtomicBool::new(false),
+            retain_exact_source: AtomicBool::new(!CAN_SWITCH),
         })
     }
 
-    pub(crate) fn enable_exact_source(&self) {
+    /// Enables retention of complete UTF-8 originals for subsequent reads.
+    pub fn enable_exact_source(&self) {
         self.retain_exact_source.store(true, Ordering::Relaxed);
     }
 
@@ -165,24 +179,17 @@ impl<R: GitRunner> GitService<R> {
             .collect()
     }
 
-    /// Switches HEAD, index, and worktree to a listed local branch.
-    ///
-    /// Git preserves compatible local changes and refuses conflicts. This never
-    /// forces a checkout, creates a branch, runs hooks, or recurses into submodules.
+    /// Reads HEAD, the current branch and all staged, unstaged and untracked
+    /// changes together. A partially staged file appears once per changed side.
     ///
     /// # Errors
-    /// Returns Git's error for conflicting changes, missing branches, branches
-    /// checked out elsewhere, or process failure. Reload repository state after
-    /// a timeout because the process may have changed files before it stopped.
-    pub fn switch_branch(&self, branch: &LocalBranch) -> Result<(), GitError> {
-        let output = self.runner.run(
-            Some(&self.root),
-            &GitCommand::SwitchBranch {
-                branch: branch.clone(),
-            },
-        )?;
-        ensure_success(&output, "switch branch")?;
-        ensure_complete(&output, "switch branch")
+    /// Fails for unsuccessful, incomplete or malformed status output.
+    pub fn status(&self) -> Result<RepositoryStatus, GitError> {
+        let command = GitCommand::RepositoryStatus;
+        let output = self.runner.run(Some(&self.root), &command)?;
+        ensure_complete(&output, command.kind())?;
+        ensure_success(&output, command.kind())?;
+        parse_repository_status(output.stdout())
     }
 
     /// Reads unstaged tracked and untracked worktree changes.
@@ -211,18 +218,25 @@ impl<R: GitRunner> GitService<R> {
     /// Returns an error when Git execution fails, bounded output is incomplete,
     /// or a commit record is malformed.
     pub fn commits(&self, page: CommitPage) -> Result<Vec<CommitSummary>, GitError> {
-        let head = self.runner.run(Some(&self.root), &GitCommand::HasHead)?;
-        ensure_complete(&head, "check HEAD")?;
-        if !head.success() && head.code() == Some(REVISION_NOT_FOUND_EXIT_CODE) {
+        if !self.has_head()? {
             return Ok(Vec::new());
         }
-        ensure_success(&head, "check HEAD")?;
         let output = self
             .runner
             .run(Some(&self.root), &GitCommand::Commits { page })?;
         ensure_complete(&output, "read commit history")?;
         ensure_success(&output, "read commit history")?;
         parse_commits(output.stdout())
+    }
+
+    fn has_head(&self) -> Result<bool, GitError> {
+        let head = self.runner.run(Some(&self.root), &GitCommand::HasHead)?;
+        ensure_complete(&head, "check HEAD")?;
+        if !head.success() && head.code() == Some(REVISION_NOT_FOUND_EXIT_CODE) {
+            return Ok(false);
+        }
+        ensure_success(&head, "check HEAD")?;
+        Ok(true)
     }
 
     /// Searches tracked and untracked path names using smart-case substring matching.
@@ -270,18 +284,14 @@ impl<R: GitRunner> GitService<R> {
             .run(Some(&self.root), &GitCommand::RepositoryFiles)?;
         ensure_complete(&output, "list repository files")?;
         ensure_success(&output, "list repository files")?;
-        parse_file_paths(output.stdout()).map(|hits| {
-            hits.into_iter()
-                .map(|hit| hit.path().clone())
-                .collect::<Vec<_>>()
-        })
+        parse_file_paths(output.stdout())
     }
 
     /// Searches non-binary working-tree contents for literal `query` text.
     ///
     /// An empty query or Git's no-match status returns an empty result rather
     /// than an error. Matches include repository path, one-based line, and a
-    /// bounded preview supplied by Git.
+    /// bounded preview. Windows scans the Git file list through checked handles.
     ///
     /// # Errors
     ///
@@ -308,7 +318,7 @@ impl<R: GitRunner> GitService<R> {
         parse_grep_matches(output.stdout())
     }
 
-    /// Reads at most `limit` commits that touched `path`.
+    /// Reads at most `limit` commits that touched `path`. An unborn HEAD yields an empty list.
     ///
     /// # Errors
     ///
@@ -319,6 +329,9 @@ impl<R: GitRunner> GitService<R> {
         path: &RepoPath,
         limit: NonZeroUsize,
     ) -> Result<Vec<CommitSummary>, GitError> {
+        if !self.has_head()? {
+            return Ok(Vec::new());
+        }
         let output = self.runner.run(
             Some(&self.root),
             &GitCommand::FileHistory {
@@ -336,7 +349,7 @@ impl<R: GitRunner> GitService<R> {
     ///
     /// Regular-file reads are capped at 8 MiB. A NUL byte classifies the result
     /// as binary, missing or special files become an unavailable document, and
-    /// a symbolic link returns its target instead of opening the target.
+    /// a final Unix symbolic link returns its target. Windows rejects reparse points.
     ///
     /// # Errors
     ///
@@ -345,9 +358,22 @@ impl<R: GitRunner> GitService<R> {
     pub fn file_content(&self, path: &RepoPath) -> Result<FileDocument, GitError> {
         let (mut file, size) = match open_current_file(&self.worktree, path)? {
             CurrentFile::Regular { file, size } => (file, size),
+            CurrentFile::Missing => {
+                return Ok(FileDocument::Unavailable {
+                    reason: UnavailableReason::Missing,
+                    summary: format!(
+                        "File does not exist in the current working tree: {}",
+                        path.display()
+                    ),
+                });
+            }
+            #[cfg(unix)]
             CurrentFile::Symlink { target } => return Ok(FileDocument::Symlink { target }),
             CurrentFile::Unavailable { summary } => {
-                return Ok(FileDocument::Unavailable { summary });
+                return Ok(FileDocument::Unavailable {
+                    reason: UnavailableReason::NonRegular,
+                    summary,
+                });
             }
         };
         let mut bytes = Vec::with_capacity(size.min(MAX_FILE_BYTES));
@@ -369,11 +395,11 @@ impl<R: GitRunner> GitService<R> {
         Ok(decode_file_document(&bytes, completeness, path, retention))
     }
 
-    /// Reads a complete source file from the working tree or an immutable commit.
+    /// Reads a bounded source file from the working tree or an immutable commit.
     ///
     /// Revision reads use a validated object ID and repository path through the
     /// closed Git command boundary. Like working-tree reads, retained output is
-    /// capped at 8 MiB and exact UTF-8 source is kept only when LSP support is enabled.
+    /// capped at 8 MiB. Only complete UTF-8 can produce an exact source.
     ///
     /// # Errors
     ///
@@ -403,13 +429,35 @@ impl<R: GitRunner> GitService<R> {
             && output.code() == Some(OBJECT_NOT_FOUND_EXIT_CODE)
             && output.stdout().is_empty()
         {
-            return Ok(FileDocument::Unavailable {
-                summary: format!(
-                    "File does not exist in {}: {}",
-                    FileRevision::Commit(revision.clone()).display(),
-                    path.display()
-                ),
-            });
+            // Exit 128 can also mean an invalid revision, a broken object or
+            // a directory. Check the tree before classifying the path as missing.
+            let check = GitCommand::RevisionEntry {
+                revision: revision.clone(),
+                path: path.clone(),
+            };
+            let entry = self.runner.run(Some(&self.root), &check)?;
+            ensure_complete(&entry, check.kind())?;
+            ensure_success(&entry, check.kind())?;
+            let entries = parse_tree_entries(entry.stdout())?;
+            if entries.is_empty() {
+                return Ok(FileDocument::Unavailable {
+                    reason: UnavailableReason::Missing,
+                    summary: format!(
+                        "File does not exist in {}: {}",
+                        revision.short(),
+                        path.display()
+                    ),
+                });
+            }
+            if matches!(
+                entries[0].kind(),
+                crate::domain::TreeKind::Directory | crate::domain::TreeKind::Submodule
+            ) {
+                return Ok(FileDocument::Unavailable {
+                    reason: UnavailableReason::NonRegular,
+                    summary: format!("Not a file in {}: {}", revision.short(), path.display()),
+                });
+            }
         }
         if !output.success() && !output.stdout_truncated() {
             ensure_success(&output, command.kind())?;
@@ -474,6 +522,24 @@ impl<R: GitRunner> GitService<R> {
         parse_changed_files(output.stdout())
     }
 
+    /// Compares the side represented by one [`Self::status`] row. For staged
+    /// renames Git receives both paths so it can preserve rename metadata.
+    ///
+    /// # Errors
+    /// Returns the same process and limit errors as [`Self::diff`].
+    pub fn change_diff(&self, change: &WorktreeChange) -> Result<DiffDocument, GitError> {
+        if change.area() == ChangeArea::Staged {
+            return self.read_patch(GitCommand::StagedDiff {
+                path: change.path().clone(),
+                original_path: change.original_path().cloned(),
+            });
+        }
+        self.diff(&DiffTarget::Worktree {
+            path: change.path().clone(),
+            kind: change.kind().into(),
+        })
+    }
+
     /// Reads and parses a bounded patch for a worktree or commit target.
     ///
     /// Text standard output that crosses 8 MiB becomes
@@ -502,6 +568,10 @@ impl<R: GitRunner> GitService<R> {
                 path: path.clone(),
             },
         };
+        self.read_patch(command)
+    }
+
+    fn read_patch(&self, command: GitCommand) -> Result<DiffDocument, GitError> {
         let output = self.runner.run(Some(&self.root), &command)?;
         if output.stderr_truncated() {
             return Err(GitError::OutputLimit {
@@ -550,115 +620,19 @@ fn decode_file_document(
 ) -> FileDocument {
     if bytes.contains(&0) {
         return FileDocument::Binary {
+            truncated: completeness.is_truncated(),
             summary: format!("Binary file: {}", path.display()),
         };
     }
     let text = bytes.to_str_lossy();
-    let lines = text.lines().map(ToOwned::to_owned).collect();
     let text = if completeness.is_truncated() {
-        TextFileDocument::truncated(lines)
+        TextFileDocument::truncated(text.lines().map(ToOwned::to_owned).collect())
     } else if retention.retains_exact_source() && matches!(&text, std::borrow::Cow::Borrowed(_)) {
         TextFileDocument::exact(text.into_owned())
     } else {
-        TextFileDocument::display_only(lines)
+        TextFileDocument::display_only(text.lines().map(ToOwned::to_owned).collect())
     };
     FileDocument::Text(text)
-}
-
-enum CurrentFile {
-    Regular { file: File, size: usize },
-    Symlink { target: String },
-    Unavailable { summary: String },
-}
-
-fn open_current_file(worktree: &OwnedFd, path: &RepoPath) -> Result<CurrentFile, GitError> {
-    let directory_flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mut directory = rustix::io::dup(worktree)
-        .map_err(|source| filesystem_error("duplicate repository root", source))?;
-
-    let mut components = path.as_bytes().split(|byte| *byte == b'/');
-    let final_component = components
-        .next_back()
-        .ok_or_else(|| GitError::parse("working tree path", "path is empty"))?;
-    for component in components {
-        let name = OsStr::from_bytes(component);
-        directory = match rustix::fs::openat(&directory, name, directory_flags, Mode::empty()) {
-            Ok(descriptor) => descriptor,
-            Err(Errno::NOENT) => {
-                return Ok(CurrentFile::Unavailable {
-                    summary: format!(
-                        "File does not exist in the current working tree: {}",
-                        path.display()
-                    ),
-                });
-            }
-            Err(Errno::LOOP | Errno::NOTDIR) => {
-                return Ok(CurrentFile::Unavailable {
-                    summary: format!(
-                        "Path contains a symbolic link or non-directory component: {}",
-                        path.display()
-                    ),
-                });
-            }
-            Err(source) => {
-                return Err(filesystem_error(
-                    "open working tree directory component",
-                    source,
-                ));
-            }
-        };
-    }
-
-    let final_name = OsStr::from_bytes(final_component);
-    let descriptor = match rustix::fs::openat(
-        &directory,
-        final_name,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    ) {
-        Ok(descriptor) => descriptor,
-        Err(Errno::LOOP) => {
-            let target = rustix::fs::readlinkat(&directory, final_name, Vec::new())
-                .map_err(|source| filesystem_error("read working tree symlink", source))?;
-            let target = OsString::from_vec(target.as_bytes().to_vec());
-            return Ok(CurrentFile::Symlink {
-                target: format!("symlink → {}", target.to_string_lossy()),
-            });
-        }
-        Err(Errno::NOENT) => {
-            return Ok(CurrentFile::Unavailable {
-                summary: format!(
-                    "File does not exist in the current working tree: {}",
-                    path.display()
-                ),
-            });
-        }
-        Err(Errno::NOTDIR) => {
-            return Ok(CurrentFile::Unavailable {
-                summary: format!("Not a regular working-tree file: {}", path.display()),
-            });
-        }
-        Err(source) => return Err(filesystem_error("open working tree file", source)),
-    };
-
-    let metadata = rustix::fs::fstat(&descriptor)
-        .map_err(|source| filesystem_error("read working tree file metadata", source))?;
-    if !FileType::from_raw_mode(metadata.st_mode).is_file() {
-        return Ok(CurrentFile::Unavailable {
-            summary: format!("Not a regular working-tree file: {}", path.display()),
-        });
-    }
-    Ok(CurrentFile::Regular {
-        file: File::from(descriptor),
-        size: usize::try_from(metadata.st_size).unwrap_or(usize::MAX),
-    })
-}
-
-fn filesystem_error(operation: &'static str, source: Errno) -> GitError {
-    GitError::Io {
-        operation,
-        source: source.into(),
-    }
 }
 
 fn ensure_success(output: &CommandOutput, operation: &'static str) -> Result<(), GitError> {
@@ -693,4 +667,27 @@ fn trim_newline(mut value: &[u8]) -> &[u8] {
         value = &value[..value.len() - 1];
     }
     value
+}
+
+#[cfg(feature = "branch-switch")]
+impl<R: GitRunner> GitService<R> {
+    /// Switches HEAD, index, and worktree to a listed local branch.
+    ///
+    /// Git preserves compatible local changes and refuses conflicts. This never
+    /// forces a checkout, creates a branch, runs hooks, or recurses into submodules.
+    ///
+    /// # Errors
+    /// Returns Git's error for conflicting changes, missing branches, branches
+    /// checked out elsewhere, or process failure. Reload repository state after
+    /// a timeout because the process may have changed files before it stopped.
+    pub fn switch_branch(&self, branch: &LocalBranch) -> Result<(), GitError> {
+        let output = self.runner.run(
+            Some(&self.root),
+            &GitCommand::SwitchBranch {
+                branch: branch.clone(),
+            },
+        )?;
+        ensure_success(&output, "switch branch")?;
+        ensure_complete(&output, "switch branch")
+    }
 }

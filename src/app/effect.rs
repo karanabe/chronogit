@@ -876,6 +876,15 @@ mod tests {
         repository_file_calls: Arc<AtomicUsize>,
     }
 
+    fn successful_output(stdout: Vec<u8>) -> CommandOutput {
+        use crate::git::CommandStream;
+        CommandOutput::new(
+            std::process::ExitStatus::default(),
+            CommandStream::Complete(stdout),
+            CommandStream::Complete(Vec::new()),
+        )
+    }
+
     impl GitRunner for CountingRunner {
         fn run(
             &self,
@@ -886,31 +895,16 @@ mod tests {
                 GitCommand::Discover { .. } => {
                     let mut output = self.root.as_os_str().as_bytes().to_vec();
                     output.push(b'\n');
-                    Ok(CommandOutput::for_test(true, Some(0), output, Vec::new()))
+                    Ok(successful_output(output))
                 }
-                GitCommand::IsBare => Ok(CommandOutput::for_test(
-                    true,
-                    Some(0),
-                    b"false\n".to_vec(),
-                    Vec::new(),
-                )),
+                GitCommand::IsBare => Ok(successful_output(b"false\n".to_vec())),
                 GitCommand::WorktreeDiff { .. } => {
                     self.diff_calls.fetch_add(1, Ordering::AcqRel);
-                    Ok(CommandOutput::for_test(
-                        true,
-                        Some(0),
-                        Vec::new(),
-                        Vec::new(),
-                    ))
+                    Ok(successful_output(Vec::new()))
                 }
                 GitCommand::RepositoryFiles => {
                     self.repository_file_calls.fetch_add(1, Ordering::AcqRel);
-                    Ok(CommandOutput::for_test(
-                        true,
-                        Some(0),
-                        Vec::new(),
-                        Vec::new(),
-                    ))
+                    Ok(successful_output(Vec::new()))
                 }
                 other => Err(GitError::Unsupported(format!(
                     "unexpected fake command: {}",

@@ -1,0 +1,11 @@
+[package]
+name = "chronogit-core-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[workspace]
+
+[dependencies]
+chronogit-core = { path = "../../crates/chronogit-core" }

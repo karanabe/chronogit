@@ -44,7 +44,7 @@ impl Config {
                         .filter(|value| !value.is_empty())
                         .map(|home| PathBuf::from(home).join(".config"))
                 })
-                .map(|directory| directory.join("chronogit/config.toml"))
+                .map(|directory| directory.join("chronogit").join("config.toml"))
         });
         let Some(path) = path else {
             return Ok(Self::default());

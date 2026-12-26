@@ -314,7 +314,6 @@ fn direct_children(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use super::{direct_children, request_tree, reveal_and_load, tree_loaded};
     use crate::app::{AppState, AppView, CodeEntryKind, LoadState};
@@ -354,7 +353,7 @@ mod tests {
 
     #[test]
     fn defers_revealing_a_search_result_until_the_tree_finishes_loading() {
-        let root = RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+        let root = RepositoryRoot::new(std::env::temp_dir().join("repo"))
             .unwrap_or_else(|error| panic!("invalid fixture root: {error}"));
         let mut state = AppState::new(root, AppView::Code);
         let _loading = request_tree(&mut state);

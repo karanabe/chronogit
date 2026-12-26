@@ -16,6 +16,7 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --tests --benches -- -D warnings
+      - run: cargo test -p chronogit-core --locked
       - run: cargo test --workspace --all-features
       - run: cargo build --workspace --release --locked
       - run: cargo install --path . --locked
@@ -26,10 +27,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.88
+      - run: cargo package -p chronogit-core --locked
       - run: cargo package -p vim-navigation --locked
       # Cargo resolves path + version dependencies from crates.io when packaging.
       # Publish any new vim-navigation dependency version before this gate can pass.
-      - run: cargo package -p chronogit --locked
+      # Verify the app against this checkout until the Core is on crates.io.
+      - run: cargo package -p chronogit --locked --config 'patch.crates-io.chronogit-core.path="crates/chronogit-core"'
+
+  windows-core:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: clippy
+      - run: git --version
+      - run: cargo build -p chronogit-core --locked --target x86_64-pc-windows-msvc
+      - run: cargo clippy -p chronogit-core --all-targets --all-features --locked -- -D warnings
+      - run: cargo test -p chronogit-core --locked --target x86_64-pc-windows-msvc
+      - name: Verify a junction pointing outside a worktree
+        shell: pwsh
+        run: |
+          $repo = Join-Path $env:RUNNER_TEMP 'junction-repository'
+          $outside = Join-Path $env:RUNNER_TEMP 'outside'
+          git init -b main $repo
+          New-Item -ItemType Directory -Path $outside
+          Set-Content -LiteralPath (Join-Path $outside 'secret.txt') -Value 'outside-content'
+          New-Item -ItemType Junction -Path (Join-Path $repo 'linked') -Target $outside
+          $env:CHRONOGIT_JUNCTION_REPO = $repo
+          cargo test -p chronogit-core --locked --test browse -- --ignored --exact rejects_directory_junction_in_reads_diffs_and_search
+      - run: cargo test -p chronogit --locked --test git_service
+      - run: cargo run --locked --manifest-path examples/core-client/Cargo.toml -- .
 
   vim-compatibility:
     runs-on: ubuntu-latest
@@ -54,5 +83,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.88
+      - run: cargo test -p chronogit-core --locked
       - run: cargo test --workspace --all-features
       - run: cargo build --workspace --release --locked

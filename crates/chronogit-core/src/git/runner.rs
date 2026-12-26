@@ -10,8 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::worktree::{CurrentFile, open_current_file, open_root};
 use crate::domain::{CommitBaseline, RepositoryRoot};
 use crate::git::{GitCommand, OutputCompleteness};
+
+#[cfg(windows)]
+mod windows_search;
 
 const MAX_STDOUT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_STDERR_BYTES: usize = 64 * 1024;
@@ -106,20 +110,6 @@ impl CommandOutput {
             status: status.into(),
             stdout,
             stderr,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn for_test(
-        success: bool,
-        code: Option<i32>,
-        stdout: Vec<u8>,
-        stderr: Vec<u8>,
-    ) -> Self {
-        Self {
-            status: CommandStatus::from_parts(success, code),
-            stdout: CommandStream::Complete(stdout),
-            stderr: CommandStream::Complete(stderr),
         }
     }
 
@@ -295,7 +285,34 @@ impl GitRunner for SystemGitRunner {
         root: Option<&RepositoryRoot>,
         command: &GitCommand,
     ) -> Result<CommandOutput, GitError> {
+        #[cfg(windows)]
+        if let GitCommand::Grep { query } = command {
+            return windows_search::search(required_root(root)?, query);
+        }
         let mut process = build_process(root, command);
+        // --no-index accepts arbitrary filesystem paths, including directories
+        // and links. Supply the already checked file as stdin instead.
+        if let GitCommand::UntrackedDiff { path } = command {
+            let directory = open_root(required_root(root)?.as_path())?;
+            let CurrentFile::Regular { file, .. } = open_current_file(&directory, path)? else {
+                return Err(GitError::Unsupported(format!(
+                    "Not a regular untracked file: {path}"
+                )));
+            };
+            process.stdin(Stdio::from(file));
+        }
+        #[cfg(windows)]
+        let _guard = if let GitCommand::WorktreeDiff { path } = command {
+            let directory = open_root(required_root(root)?.as_path())?;
+            match open_current_file(&directory, path)? {
+                CurrentFile::Unavailable { summary } => return Err(GitError::Unsupported(summary)),
+                // Keep the non-delete-sharing handle alive while Git reads by name.
+                CurrentFile::Regular { file, .. } => Some(file),
+                CurrentFile::Missing => None,
+            }
+        } else {
+            None
+        };
         process.stdout(Stdio::piped()).stderr(Stdio::piped());
 
         let mut child = process.spawn().map_err(|source| GitError::Io {
@@ -349,13 +366,56 @@ impl GitRunner for SystemGitRunner {
         let status = wait_with_limit(&mut child, &exceeded, command.kind(), MAX_COMMAND_DURATION);
         let stdout = join_reader(stdout_reader, command.kind())?;
         let stderr = join_reader(stderr_reader, command.kind())?;
+        let stdout = if let GitCommand::UntrackedDiff { path } = command {
+            label_untracked_patch(stdout, path)
+        } else {
+            stdout
+        };
         Ok(CommandOutput::new(status?, stdout, stderr))
     }
+}
+
+// Git calls stdin "-" in file headers. Restore the display name without
+// modifying hunk contents or growing the bounded output beyond the limit.
+fn label_untracked_patch(stdout: CommandStream, path: &crate::domain::RepoPath) -> CommandStream {
+    let name = path.display();
+    let name = name.escape_debug();
+    let mut patch = Vec::with_capacity(stdout.as_bytes().len());
+    let mut rest = stdout.as_bytes();
+    while let Some(end) = rest.iter().position(|&b| b == b'\n') {
+        let (line, tail) = rest.split_at(end + 1);
+        if line.starts_with(b"@@") {
+            break;
+        }
+        match line {
+            b"diff --git a/- b/-\n" => {
+                patch.extend_from_slice(format!("diff --git a/{name} b/{name}\n").as_bytes())
+            }
+            b"+++ b/-\n" => patch.extend_from_slice(format!("+++ b/{name}\n").as_bytes()),
+            b"Binary files /dev/null and b/- differ\n" => patch.extend_from_slice(
+                format!("Binary files /dev/null and b/{name} differ\n").as_bytes(),
+            ),
+            _ => patch.extend_from_slice(line),
+        }
+        rest = tail;
+    }
+    patch.extend_from_slice(rest);
+    if stdout.is_truncated() || patch.len() > MAX_STDOUT_BYTES {
+        patch.truncate(MAX_STDOUT_BYTES);
+        CommandStream::Truncated(patch)
+    } else {
+        CommandStream::Complete(patch)
+    }
+}
+
+fn required_root(root: Option<&RepositoryRoot>) -> Result<&RepositoryRoot, GitError> {
+    root.ok_or_else(|| GitError::Unsupported("missing worktree root".into()))
 }
 
 fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command {
     let mut process = Command::new("git");
     process
+        .stdin(Stdio::null())
         .arg("--no-pager")
         .arg("--literal-pathspecs")
         .arg("-c")
@@ -364,6 +424,10 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
         .arg("core.quotePath=false")
         .arg("-c")
         .arg("core.fsmonitor=false")
+        .arg("-c")
+        .arg("log.showSignature=false")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("LC_ALL", "C")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_PAGER", "cat")
@@ -382,6 +446,7 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
                 "refs/heads/",
             ]);
         }
+        #[cfg(feature = "branch-switch")]
         GitCommand::SwitchBranch { branch } => {
             process
                 .args([
@@ -406,8 +471,29 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
         GitCommand::HasHead => {
             process.args(["rev-parse", "--verify", "--quiet", "HEAD"]);
         }
-        GitCommand::Status => {
+        GitCommand::Status | GitCommand::RepositoryStatus => {
             process.args(["status", "--porcelain=v2", "-z", "--untracked-files=all"]);
+            if matches!(command, GitCommand::RepositoryStatus) {
+                process.args(["--branch", "--no-ahead-behind"]);
+            }
+        }
+        GitCommand::StagedDiff {
+            path,
+            original_path,
+        } => {
+            process.args([
+                "diff",
+                "--cached",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames",
+                "--find-copies",
+                "--",
+            ]);
+            if let Some(original) = original_path {
+                process.arg(original.to_os_string());
+            }
+            process.arg(path.to_os_string());
         }
         GitCommand::WorktreeDiff { path } => {
             process.args([
@@ -420,16 +506,18 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
             ]);
             process.arg(path.to_os_string());
         }
-        GitCommand::UntrackedDiff { path } => {
+        GitCommand::UntrackedDiff { .. } => {
             process.args([
                 "diff",
                 "--no-index",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
                 "--no-ext-diff",
                 "--no-textconv",
                 "--",
                 "/dev/null",
+                "-",
             ]);
-            process.arg(path.to_os_string());
         }
         GitCommand::Commits { page } => {
             process
@@ -446,15 +534,20 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
                 "ls-files",
                 "-z",
                 "--cached",
+                "--deduplicate",
                 "--others",
                 "--exclude-standard",
                 "--",
             ]);
         }
+        #[cfg(windows)]
+        GitCommand::Grep { .. } => unreachable!("Windows search uses checked file handles"),
+        #[cfg(unix)]
         GitCommand::Grep { query } => {
             process.args([
                 "grep",
                 "--untracked",
+                "--no-textconv",
                 "--exclude-standard",
                 "-z",
                 "-n",
@@ -478,7 +571,12 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
             let mut object = OsString::from(revision.as_str());
             object.push(":");
             object.push(path.to_os_string());
-            process.args(["show", "--format="]).arg(object);
+            process.args(["cat-file", "blob"]).arg(object);
+        }
+        GitCommand::RevisionEntry { revision, path } => {
+            process
+                .args(["ls-tree", "-z", revision.as_str(), "--"])
+                .arg(path.to_os_string());
         }
         GitCommand::CommitMessage { commit } => {
             process.args(["show", "-s", "--format=%B", commit.as_str()]);
@@ -489,6 +587,8 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
                     "diff-tree",
                     "--root",
                     "--no-commit-id",
+                    "--no-ext-diff",
+                    "--no-textconv",
                     "--name-status",
                     "-r",
                     "-z",
@@ -501,6 +601,8 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
             CommitBaseline::FirstParent(parent) => {
                 process.args([
                     "diff",
+                    "--no-ext-diff",
+                    "--no-textconv",
                     "--name-status",
                     "-z",
                     "--find-renames",
@@ -633,19 +735,22 @@ fn join_reader(handle: ReaderHandle, operation: &'static str) -> Result<CommandS
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
+    use std::process::{Command, Stdio};
     use std::sync::atomic::AtomicBool;
     use std::time::Duration;
 
     use super::{GitError, wait_with_limit};
 
-    #[cfg(unix)]
     #[test]
     fn wait_with_limit_terminates_a_slow_child() {
-        let mut child = Command::new("sleep")
-            .arg("10")
+        // Keep stdin open so the fixture blocks on both Windows and Unix.
+        // Without -w, hash-object never writes an object.
+        let mut child = Command::new("git")
+            .args(["hash-object", "--stdin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
             .spawn()
-            .unwrap_or_else(|error| panic!("failed to start sleep fixture: {error}"));
+            .unwrap_or_else(|error| panic!("failed to start timeout fixture: {error}"));
         let exceeded = AtomicBool::new(false);
 
         let result = wait_with_limit(

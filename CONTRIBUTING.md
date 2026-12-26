@@ -75,12 +75,13 @@ cargo test --workspace --all-features
 cargo build --workspace --release --locked
 cargo install --path . --locked
 cargo package -p vim-navigation --locked
-cargo package -p chronogit --locked
+cargo package -p chronogit-core --locked
+cargo package -p chronogit --locked --config 'patch.crates-io.chronogit-core.path="crates/chronogit-core"'
 ```
 
-The last two commands validate registry packages. ChronoGit packaging requires
-its `vim-navigation` version to be available on crates.io, even when local
-workspace checks pass. See the [release procedure](docs/src/content/docs/developer/release.md)
+The local patch lets Cargo verify the application while Core is unpublished.
+For a release, repeat the application check without the patch after both
+library versions are available on crates.io. See the [release procedure](docs/src/content/docs/developer/release.md)
 for dependency versions and publication order.
 
 For documentation-only changes, Rust build and test commands are optional
@@ -90,8 +91,9 @@ output changed.
 GitHub Actions does not run on pushes or pull requests. When a remote check is
 needed, open the repository's **Actions** tab, select **CI**, and choose
 **Run workflow**. The manually triggered workflow repeats the Rust quality gate
-on Ubuntu and runs the test and release-build steps on macOS; it does not
-replace the required local checks.
+on Ubuntu and runs the test and release-build steps on macOS. The Windows job
+builds Core on MSVC, runs real Git tests including an external junction fixture,
+and checks the standalone client.
 
 ## Testing Expectations
 

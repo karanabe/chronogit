@@ -1,11 +1,11 @@
 [workspace]
-members = [".", "crates/vim-navigation"]
-default-members = [".", "crates/vim-navigation"]
+members = [".", "crates/chronogit-core", "crates/vim-navigation"]
+default-members = [".", "crates/chronogit-core", "crates/vim-navigation"]
 resolver = "3"
 
 [package]
 name = "chronogit"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.88"
 description = "A terminal UI for Git history, diffs, and source code"
@@ -28,12 +28,11 @@ include = [
 publish = ["crates-io"]
 
 [dependencies]
-bstr = { version = "1.13.1", default-features = false, features = ["std"] }
+chronogit-core = { version = "0.11.0", path = "crates/chronogit-core", features = ["branch-switch"] }
 clap = { version = "4.6.6", features = ["derive"] }
 crossterm = { version = "0.29.0", features = ["event-stream"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
-rustix = { version = "1.1.4", features = ["fs"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 tempfile = "3.27.0"

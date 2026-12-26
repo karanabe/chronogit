@@ -1,20 +1,24 @@
 //! Existing local branch identities, preserving Git's original name bytes.
 
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsString;
+#[cfg(unix)]
+use std::os::unix::ffi::OsStringExt;
 
 /// An existing local branch returned by repository enumeration.
 ///
-/// Construction is restricted to the Git boundary. Display text is lossy UTF-8;
+/// Display text is lossy UTF-8 on Unix. Branch
 /// switching uses the original bytes, including for non-UTF-8 branch names.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalBranch {
-    name: Vec<u8>,
+    name: OsString,
     current: bool,
 }
 
 impl LocalBranch {
-    pub(crate) fn from_ref(reference: &[u8], current: bool) -> Option<Self> {
+    /// Parses a full local reference such as `refs/heads/main`.
+    /// Validation does not check whether the branch exists.
+    #[must_use]
+    pub fn from_ref(reference: &[u8], current: bool) -> Option<Self> {
         let name = reference.strip_prefix(b"refs/heads/")?;
         if name.is_empty()
             || name.starts_with(b"-")
@@ -31,7 +35,10 @@ impl LocalBranch {
             return None;
         }
         Some(Self {
-            name: name.to_vec(),
+            #[cfg(unix)]
+            name: OsString::from_vec(name.to_vec()),
+            #[cfg(windows)]
+            name: OsString::from(std::str::from_utf8(name).ok()?),
             current,
         })
     }
@@ -39,7 +46,7 @@ impl LocalBranch {
     /// Returns the branch name for display; terminal renderers must sanitize it.
     #[must_use]
     pub fn display(&self) -> String {
-        String::from_utf8_lossy(&self.name).into_owned()
+        self.name.to_string_lossy().into_owned()
     }
 
     /// Reports whether this branch was checked out when the list was read.
@@ -48,8 +55,10 @@ impl LocalBranch {
         self.current
     }
 
-    pub(crate) fn as_os_str(&self) -> &OsStr {
-        OsStr::from_bytes(&self.name)
+    /// Returns the exact name without the local reference prefix.
+    #[must_use]
+    pub fn as_os_str(&self) -> &std::ffi::OsStr {
+        &self.name
     }
 }
 
@@ -63,6 +72,7 @@ mod tests {
             b"refs/heads/topic".as_slice(),
             b"refs/heads/feature/topic",
             b"refs/heads/@",
+            #[cfg(unix)]
             b"refs/heads/non-utf8-\xff",
         ] {
             assert!(LocalBranch::from_ref(reference, false).is_some());

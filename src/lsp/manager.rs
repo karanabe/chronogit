@@ -439,7 +439,7 @@ mod tests {
 
     fn manager() -> LspManager {
         LspManager::new(
-            RepositoryRoot::new(PathBuf::from("/repo"))
+            RepositoryRoot::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")))
                 .unwrap_or_else(|error| panic!("root: {error}")),
             LspConfig::disabled(),
         )
@@ -470,7 +470,13 @@ mod tests {
         let manager = manager();
         assert!(matches!(
             manager.contain(
-                location("file:///repo/src/main.rs"),
+                location(
+                    url::Url::from_file_path(
+                        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/main.rs")
+                    )
+                    .unwrap_or_else(|()| panic!("fixture URI"))
+                    .as_str()
+                ),
                 crate::lsp::PositionEncoding::Utf16
             ),
             super::WireNavigationTarget::Repository(_)
@@ -513,7 +519,7 @@ mod tests {
         let config_path = directory.path().join("lsp.toml");
         fs::write(
             &config_path,
-            "[servers.missing]\nlanguage_id='missing'\nextensions=['missing']\ncommand=['/definitely/missing/chronogit-language-server']\n",
+            "[servers.missing]\nlanguage_id='missing'\nextensions=['missing']\ncommand=['chronogit-nonexistent-language-server-for-tests']\n",
         )
         .unwrap_or_else(|error| panic!("config: {error}"));
         let config = LspConfig::load(&["missing".to_owned()], Some(&config_path))

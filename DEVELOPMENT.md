@@ -2,13 +2,13 @@
 
 ChronoGit is a Cargo workspace whose existing Rust library/binary explores Git
 changes, history, and working-tree source in a terminal. The workspace also
-owns the reusable `vim-navigation` library crate. This guide explains the implementation layout and design
+owns the reusable `chronogit-core` and `vim-navigation` crates. This guide explains the implementation layout and design
 boundaries for people changing the code. For contribution workflow, commit
 guidelines, and required checks, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Current Implementation Status
 
-The current implementation covers the `0.10.0` scope described in
+The current implementation covers the `0.11.0` scope described in
 [`README.md`](README.md):
 
 - unstaged tracked and untracked worktree changes
@@ -32,8 +32,8 @@ The current implementation covers the `0.10.0` scope described in
 | Module | Role | Notes |
 | --- | --- | --- |
 | [`crates/vim-navigation`](crates/vim-navigation) | Reusable text navigation | Public `command`, `motion`, and `editor` modules own incomplete Normal command state, pure cursor/viewport motion, and an explicitly mutable Normal/Insert buffer with configurable Insert escape input (`jj` by default). Private motion children separate semantic buffer scans, motion/viewport policy, Unicode display calculations, and tests. The crate has no Git, LSP, ratatui, or crossterm dependencies. |
-| [`src/domain.rs`](src/domain.rs) + [`src/domain/`](src/domain) | Domain model | Owns validated repository paths, object IDs, changes, commits, diffs, search hits, file revisions/documents, document symbols, and tree entries without Git or terminal I/O. |
-| [`src/git.rs`](src/git.rs) + [`src/git/`](src/git) | Repository adapter | Owns the Git read and explicit branch-switch command allowlist, bounded process/current/revision-file reads, machine-output parsing, and domain-level repository operations. |
+| [`crates/chronogit-core`](crates/chronogit-core/README.md) | Shared repository adapter and domain | Owns Git values, bounded command execution, machine-output parsers, status and diff policy, and handle-relative file readers. The default build is read-only. |
+| [`src/domain.rs`](src/domain.rs) + [`src/domain/`](src/domain) | Application domain | Re-exports Core values and adds document symbols and semantic navigation types. [`src/lib.rs`](src/lib.rs) re-exports Core's Git API. |
 | [`src/lsp.rs`](src/lsp.rs) + [`src/lsp/`](src/lsp) | Language-server adapter | Owns trusted profiles, bounded JSON-RPC transport, document synchronization, capability/position negotiation, and profile/workspace session lifecycle. |
 | [`src/app.rs`](src/app.rs) + [`src/app/`](src/app) | Application state | Owns actions, events, effects, asynchronous load state, Git and Code workflow selection, diff-to-source projection, symbol/full-file overlays, caching, and stale-response rejection. |
 | [`src/tui.rs`](src/tui.rs) + [`src/tui/`](src/tui) | Terminal presentation | Owns configurable key mapping, graph lanes, bounded syntax highlighting, terminal lifecycle, layout, rendering, and the interactive event loop. |
@@ -76,7 +76,8 @@ cursor and viewport updates between Vim motions and search. The full-file
 viewer delegates conversion from source lines to annotated display rows to
 [source_view.rs](src/app/source_view.rs).
 
-`src/domain` remains independent of process and terminal I/O. `src/git` is the
+The domain modules remain independent of process and terminal I/O.
+`crates/chronogit-core/src/git` is the
 only layer allowed to invoke Git, `src/lsp` owns optional language-server
 processes, and `src/tui` is the only layer that manages terminal state. Keep
 those boundaries explicit so reducers and parsers remain testable without a
@@ -88,6 +89,10 @@ real terminal or language server.
   Add Git operations through `GitCommand` and never bypass its closed allowlist.
   Switches acquire both Git worker permits. After completion, invalidate all
   repository state while preserving request IDs, then reload the active view.
+- The application enables Core's `branch-switch` feature. Use
+  `ReadOnlyRepository` in browsing clients. `status()` exposes both index and
+  worktree changes and `change_diff()` selects the comparison per row.
+  The terminal keeps using the unstaged and untracked `changes()` view.
 - Keep `EditableBuffer` opt-in and outside ChronoGit's application state.
   ChronoGit search prompts retain their existing single-line
   confirm/cancel behavior, accept Space and `jj` literally, and are not generic

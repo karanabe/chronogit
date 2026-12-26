@@ -714,7 +714,6 @@ fn reveal_origin(state: &mut AppState, origin: NavigationOrigin) -> Vec<GitEffec
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use super::{apply_action, apply_event};
     use crate::app::{
@@ -730,7 +729,7 @@ mod tests {
     fn oversized_symbol_counts_preserve_direction_and_do_not_overflow() {
         for count in [isize::MAX as usize + 1, usize::MAX] {
             let mut state = AppState::new(
-                RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+                RepositoryRoot::new(std::env::temp_dir().join("repo"))
                     .unwrap_or_else(|error| panic!("root: {error}")),
                 AppView::Code,
             );
@@ -758,7 +757,7 @@ mod tests {
 
     fn state() -> AppState {
         let mut state = AppState::new(
-            RepositoryRoot::new(PathBuf::from("/tmp/repo"))
+            RepositoryRoot::new(std::env::temp_dir().join("repo"))
                 .unwrap_or_else(|error| panic!("root: {error}")),
             AppView::Code,
         );

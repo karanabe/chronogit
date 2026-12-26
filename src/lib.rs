@@ -40,6 +40,6 @@ pub mod cli;
 pub mod config;
 pub mod domain;
 pub mod error;
-pub mod git;
+pub use chronogit_core::git;
 pub mod lsp;
 pub mod tui;

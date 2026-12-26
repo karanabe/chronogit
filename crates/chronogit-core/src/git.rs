@@ -1,4 +1,4 @@
-//! Bounded repository access, including explicit local-branch switching.
+//! Bounded repository access with optional local-branch switching.
 //!
 //! [`GitCommand`] is the closed command allowlist, [`GitRunner`] is the process
 //! boundary, and [`GitService`] exposes domain-level repository operations.
@@ -9,6 +9,7 @@ mod command;
 mod parse;
 mod runner;
 mod service;
+mod worktree;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OutputCompleteness {
@@ -32,4 +33,4 @@ impl OutputCompleteness {
 
 pub use command::GitCommand;
 pub use runner::{CommandOutput, CommandStream, GitError, GitRunner, SystemGitRunner};
-pub use service::GitService;
+pub use service::{GitService, ReadOnlyRepository, Repository};

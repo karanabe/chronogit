@@ -75,6 +75,14 @@ repositories you trust.
   downloads servers and starts one only if you enable it with `--lsp`.
   A server can run project tools and write files.
 
+## Embed the Git browser
+
+[`chronogit-core`](crates/chronogit-core/README.md) provides the same Git
+reader on Linux, macOS and native Windows with Git for Windows. The standalone
+[example client](examples/core-client) lists paths, previews a file and shows
+staged, unstaged and untracked patches. Run it from a checkout with
+`cargo run --locked --manifest-path examples/core-client/Cargo.toml -- .`.
+
 ## Guides and reference
 
 - [Move between views and panes](https://chronogit.foundation2.dev/guides/navigation/)

@@ -3,7 +3,7 @@
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
-use crate::domain::{CommitBaseline, CommitPage, LocalBranch, ObjectId, RepoPath};
+use crate::domain::{CommitBaseline, CommitPage, ObjectId, RepoPath};
 
 /// A typed Git invocation; branch switching is the only mutation.
 ///
@@ -14,10 +14,11 @@ use crate::domain::{CommitBaseline, CommitPage, LocalBranch, ObjectId, RepoPath}
 pub enum GitCommand {
     /// Enumerate local branch names and the current-branch marker.
     LocalBranches,
+    #[cfg(feature = "branch-switch")]
     /// Switch to an existing local branch without discarding local changes.
     SwitchBranch {
         /// Exact local branch obtained from enumeration.
-        branch: LocalBranch,
+        branch: crate::domain::LocalBranch,
     },
     /// Resolve the worktree root containing a candidate directory.
     Discover {
@@ -30,6 +31,15 @@ pub enum GitCommand {
     HasHead,
     /// Read porcelain-v2 worktree status with NUL-delimited paths.
     Status,
+    /// Read both columns and HEAD with porcelain-v2 branch headers.
+    RepositoryStatus,
+    /// Compare HEAD with the index (empty tree for an unborn branch).
+    StagedDiff {
+        /// Destination or current path.
+        path: RepoPath,
+        /// Source path for a rename or copy.
+        original_path: Option<RepoPath>,
+    },
     /// Compare one tracked path from the index to the worktree.
     WorktreeDiff {
         /// Repository-relative pathspec.
@@ -58,6 +68,13 @@ pub enum GitCommand {
         path: RepoPath,
         /// Maximum number of summaries to return.
         limit: NonZeroUsize,
+    },
+    /// Check the tree entry after a failed blob read.
+    RevisionEntry {
+        /// Commit to inspect.
+        revision: ObjectId,
+        /// Literal path within the commit.
+        path: RepoPath,
     },
     /// Read one path exactly as stored by an immutable commit.
     RevisionFile {
@@ -100,17 +117,21 @@ impl GitCommand {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::LocalBranches => "list local branches",
+            #[cfg(feature = "branch-switch")]
             Self::SwitchBranch { .. } => "switch branch",
             Self::Discover { .. } => "discover repository",
             Self::IsBare => "check bare repository",
             Self::HasHead => "check HEAD",
             Self::Status => "read worktree status",
+            Self::RepositoryStatus => "read repository status",
+            Self::StagedDiff { .. } => "read staged diff",
             Self::WorktreeDiff { .. } => "read worktree diff",
             Self::UntrackedDiff { .. } => "read untracked diff",
             Self::Commits { .. } => "read commit history",
             Self::RepositoryFiles => "list repository files",
             Self::Grep { .. } => "search repository content",
             Self::FileHistory { .. } => "read file history",
+            Self::RevisionEntry { .. } => "check revision path",
             Self::RevisionFile { .. } => "read revision file",
             Self::CommitMessage { .. } => "read commit message",
             Self::ChangedFiles { .. } => "read changed files",

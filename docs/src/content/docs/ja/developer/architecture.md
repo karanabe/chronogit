@@ -8,6 +8,20 @@ sidebar:
 
 [入門の例](/ja/guides/getting-started/)では、**Changed files** で `j` を押すと `Cargo.lock` から `Cargo.toml` に選択が移ります。Git が差分を返す前に、利用者が次のファイルを選ぶこともあります。この時間差が、画面の状態と Git の処理を分けている理由です。
 
+## Git 閲覧ライブラリの共有
+
+端末アプリと外部 Rust アプリは `crates/chronogit-core` を共用します。
+このページの `git/` と `domain/` の Git 関連の型は、同クレートの `src/` 配下にあります。
+言語サーバー関連の型はアプリ側に残ります。Core は Git for Windows を使う
+Windows ネイティブ環境と Linux、macOS に対応します。
+
+外部アプリでは `chronogit_core::git` の `ReadOnlyRepository::discover(SystemGitRunner, start)`
+を使います。`status()` で HEAD、現在のブランチ、変更の一覧を取得できます。
+部分ステージしたファイルは 2 行に分かれ、選んだ行を `change_diff()` に渡すと
+その差分を取得できます。TUI は `changes()` で未ステージと未追跡の変更を表示し、
+確認後のブランチ切り替えに `branch-switch` 機能を使います。
+`examples/core-client` は Core だけに依存する利用例です。
+
 ## 1 回の操作を追う
 
 ```mermaid

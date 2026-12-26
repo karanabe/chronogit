@@ -1,7 +1,7 @@
 ---
 title: リリース手順
 description: 対象の版を検証し、依存するライブラリから順に公開して、配布用アーカイブを確認します。
-updatedAt: 2026-12-20
+updatedAt: 2026-12-26
 tags: [リリース, パッケージ, チェックリスト]
 sidebar:
   order: 3
@@ -9,7 +9,7 @@ sidebar:
 
 ## 公開するパッケージを決める
 
-- **ChronoGit だけを更新する場合**は、必要な版の `vim-navigation` が crates.io にあれば、ライブラリの公開手順を省略します。
+- **ChronoGit だけを更新する場合**は、必要な版の `chronogit-core` と `vim-navigation` が crates.io にあれば、ライブラリの公開手順を省略します。
 - **ライブラリを変更した場合**は、新しいバージョンを付けます。ChronoGit 側の依存バージョンも、必要な API を含む最初の版に更新します。ワークスペース用の相対 `path` は残します。
 
 手元のビルドでは相対パスのライブラリを使います。配布パッケージでは crates.io から依存関係を解決するため、ライブラリが取得可能になってからアプリのパッケージを検証します。
@@ -43,7 +43,13 @@ pnpm --dir docs build
 公開コマンドを実行するのは権限を持つメンテナーだけです。crates.io のアカウント、パッケージ名、バージョンを確認し、同じコミットでファイル一覧と公開のドライランの結果を確認してください。
 :::
 
-### ライブラリを変更した場合
+### chronogit-core を変更した場合
+
+`cargo package -p chronogit-core --locked` で単体のパッケージを検証します。
+アプリのリリース検証では、必要な版の Core が crates.io で取得可能になってから
+CI のローカルパッチを外して確認します。
+
+### vim-navigation を変更した場合
 
 ```sh
 cargo package -p vim-navigation --list
