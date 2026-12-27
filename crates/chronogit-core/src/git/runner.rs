@@ -4,6 +4,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, Read};
+use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -272,6 +273,7 @@ pub trait GitRunner: Send + Sync + 'static {
 }
 
 /// Production runner that invokes `git` directly without a shell.
+/// On Windows, Git starts with `CREATE_NO_WINDOW` for use in GUI applications.
 ///
 /// Standard output is limited to 8 MiB, standard error to 64 KiB, and duration
 /// to 30 seconds. Optional locks, prompts, pager, color, external diff, textconv,
@@ -289,7 +291,48 @@ impl GitRunner for SystemGitRunner {
         if let GitCommand::Grep { query } = command {
             return windows_search::search(required_root(root)?, query);
         }
-        let mut process = build_process(root, command);
+        let process = build_process(ExecutionRoot::Host(root), command);
+        Self::run_process(root, command, process)
+    }
+}
+
+impl SystemGitRunner {
+    /// Runs a typed Git command through a trusted launcher with the same
+    /// output and time limits as [`GitRunner::run`].
+    ///
+    /// `root` is the host worktree used for checked file handles. Git receives
+    /// `guest_root` as its `-C` argument. For [`GitCommand::Discover`], pass
+    /// `None` and the guest equivalent of `start`. The caller must verify this
+    /// mapping and translate the returned top level back to a host path before
+    /// returning it to [`crate::git::ReadOnlyRepository::discover`].
+    ///
+    /// `wrap` receives the prepared Git [`Command`] before spawning. Core trusts
+    /// it to forward the arguments individually without a shell and preserve
+    /// the environment settings for guest Git. The caller configures any
+    /// replacement command, including `CREATE_NO_WINDOW` on Windows, and
+    /// selects the guest and user. The runner pipes both output streams and
+    /// supplies a checked host file as stdin for untracked diffs.
+    /// [`GitCommand::Grep`] uses guest `git grep` even on a Windows host.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from `wrap` unchanged. Execution can fail for the
+    /// same reasons as [`GitRunner::run`].
+    pub fn run_through(
+        root: Option<&RepositoryRoot>,
+        command: &GitCommand,
+        guest_root: &Path,
+        wrap: impl FnOnce(Command) -> Result<Command, GitError>,
+    ) -> Result<CommandOutput, GitError> {
+        let process = wrap(build_process(ExecutionRoot::Guest(guest_root), command))?;
+        Self::run_process(root, command, process)
+    }
+
+    fn run_process(
+        root: Option<&RepositoryRoot>,
+        command: &GitCommand,
+        mut process: Command,
+    ) -> Result<CommandOutput, GitError> {
         // --no-index accepts arbitrary filesystem paths, including directories
         // and links. Supply the already checked file as stdin instead.
         if let GitCommand::UntrackedDiff { path } = command {
@@ -412,8 +455,20 @@ fn required_root(root: Option<&RepositoryRoot>) -> Result<&RepositoryRoot, GitEr
     root.ok_or_else(|| GitError::Unsupported("missing worktree root".into()))
 }
 
-fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command {
+enum ExecutionRoot<'a> {
+    Host(Option<&'a RepositoryRoot>),
+    Guest(&'a Path),
+}
+
+fn build_process(root: ExecutionRoot<'_>, command: &GitCommand) -> Command {
     let mut process = Command::new("git");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+        process.creation_flags(CREATE_NO_WINDOW);
+    }
     process
         .stdin(Stdio::null())
         .arg("--no-pager")
@@ -433,8 +488,18 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
         .env("GIT_PAGER", "cat")
         .env("PAGER", "cat");
 
-    if let Some(root) = root {
-        process.arg("-C").arg(root.as_path());
+    match root {
+        ExecutionRoot::Host(root) => {
+            if let Some(root) = root {
+                process.arg("-C").arg(root.as_path());
+            }
+            if let GitCommand::Discover { start } = command {
+                process.arg("-C").arg(start);
+            }
+        }
+        ExecutionRoot::Guest(path) => {
+            process.arg("-C").arg(path);
+        }
     }
 
     match command {
@@ -459,11 +524,8 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
                 ])
                 .arg(branch.as_os_str());
         }
-        GitCommand::Discover { start } => {
-            process
-                .arg("-C")
-                .arg(start)
-                .args(["rev-parse", "--show-toplevel"]);
+        GitCommand::Discover { .. } => {
+            process.args(["rev-parse", "--show-toplevel"]);
         }
         GitCommand::IsBare => {
             process.args(["rev-parse", "--is-bare-repository"]);
@@ -540,9 +602,6 @@ fn build_process(root: Option<&RepositoryRoot>, command: &GitCommand) -> Command
                 "--",
             ]);
         }
-        #[cfg(windows)]
-        GitCommand::Grep { .. } => unreachable!("Windows search uses checked file handles"),
-        #[cfg(unix)]
         GitCommand::Grep { query } => {
             process.args([
                 "grep",

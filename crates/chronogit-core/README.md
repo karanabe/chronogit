@@ -1,9 +1,10 @@
 # chronogit-core
 
-Browse a non-bare Git worktree from a Rust application. This library uses
-Rust 1.88 or newer and a local Git executable on `PATH`. On native Windows
-use Git for Windows. The TUI, command line and language servers live in the
-separate `chronogit` package.
+Browse a non-bare Git worktree from a Rust application using Rust 1.88 or
+newer. The default runner uses Git on `PATH`. On native Windows it starts
+Git for Windows with `CREATE_NO_WINDOW` to avoid flashing a console in GUI
+applications. The TUI, command line and language servers live in the separate
+`chronogit` package.
 
 ## Use from a checkout
 
@@ -59,6 +60,57 @@ and inspect `source.kind()`, including `PermissionDenied`. Git subprocess
 errors carry an exit code and bounded diagnostic in `GitError::CommandFailed`.
 Structured output overflow, parse failures and timeouts are separate errors.
 
+## Run Git through a launcher
+
+A custom `GitRunner` can use `SystemGitRunner::run_through` to run Git in a
+guest. Core builds the Git arguments and environment, then calls your trusted
+closure once. Return the command Core should spawn.
+
+For example, suppose the host root is `\\wsl.localhost\Ubuntu\home\user\project`.
+Pass a trusted `wsl.exe` command with your application's Windows launch
+settings, including `CREATE_NO_WINDOW` for a GUI. This example sets the
+environment inside Linux and passes each Git argument separately.
+
+```rust,no_run
+use chronogit_core::domain::RepositoryRoot;
+use chronogit_core::git::{CommandOutput, GitCommand, GitError, SystemGitRunner};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+fn wsl_status(host: &RepositoryRoot, mut wsl: Command) -> Result<CommandOutput, GitError> {
+    let guest = Path::new("/home/user/project");
+    SystemGitRunner::run_through(Some(host), &GitCommand::RepositoryStatus, guest, |git| {
+        wsl.stdin(Stdio::null())
+            .args(["--distribution", "Ubuntu", "--user", "user", "--cd"])
+            .arg(guest)
+            .args(["--exec", "/usr/bin/env"]);
+        for (name, value) in git.get_envs() {
+            if let Some(value) = value {
+                let mut entry = name.to_owned();
+                entry.push("=");
+                entry.push(value);
+                wsl.arg(entry);
+            }
+        }
+        wsl.arg("/usr/bin/git").args(git.get_args());
+        Ok(wsl)
+    })
+}
+```
+
+- Your runner selects the launcher, distribution and user, and verifies
+  that both paths refer to the same worktree. Core uses the host root for
+  checked file handles and the guest path for Git's `-C`.
+- For `GitCommand::Discover`, pass `None` and the guest path corresponding
+  to `start`. Core returns the guest's output unchanged. Before returning
+  a successful, complete result to `ReadOnlyRepository::discover`, verify
+  the reported top level and map it to an absolute host path.
+- A replacement command has its own startup settings. Forward the prepared
+  arguments and environment to guest Git without shell interpolation. Core
+  captures stdout and stderr, supplies the checked file as stdin for untracked
+  diffs and applies the usual limits to the process it spawns. The launcher
+  must forward the streams and exit status and manage its child processes.
+
 ## Boundaries and limits
 
 - The default build has no branch switch command. `ReadOnlyRepository` keeps
@@ -83,10 +135,11 @@ Structured output overflow, parse failures and timeouts are separate errors.
   junctions. Both read the checked regular-file handle. Untracked diffs supply
   that kind of handle as Git's stdin. Tracked diffs and status still use Git's
   worktree semantics and are not atomic with concurrent edits.
-- On Windows, content search uses Git's file listing and checks each candidate
+- Native Windows search uses Git's file listing and checks each candidate
   through the worktree reader. It skips NUL-containing files, checks the time
   budget between reads, and rejects a line or aggregate output over 8 MiB.
-  Unix uses `git grep`. Use single-line literal queries for portable results.
+  Unix and `run_through` use `git grep`. Use single-line literal queries for
+  portable results.
 
 ## Migrating from ChronoGit 0.10
 

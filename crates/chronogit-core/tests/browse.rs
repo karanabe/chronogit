@@ -10,7 +10,7 @@ use chronogit_core::domain::{
     ChangeArea, ChangeKind, CommitPage, DiffDocument, DiffLineKind, DiffTarget, FileDocument,
     FileRevision, Head, RepoPath, UnavailableReason, WorktreeDiffKind,
 };
-use chronogit_core::git::{ReadOnlyRepository, SystemGitRunner};
+use chronogit_core::git::{GitCommand, GitRunner, ReadOnlyRepository, SystemGitRunner};
 use tempfile::TempDir;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -285,6 +285,52 @@ fn exact_empty_lossy_binary_missing_and_oversized_content() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn direct_and_wrapped_git_limit_stdout_to_eight_mib() -> TestResult {
+    let repo = Fixture::new()?;
+    let limit = 8 * 1024 * 1024;
+    fs::write(repo.root().join("large"), vec![b'x'; limit + 1])?;
+    repo.git(&["add", "large"]);
+    repo.git(&["commit", "-m", "large blob"]);
+    let service = repo.open()?;
+    let root = Some(service.root());
+    let command = GitCommand::RevisionFile {
+        revision: service.commits(CommitPage::new(0, NonZeroUsize::MIN))?[0]
+            .id()
+            .clone(),
+        path: path("large"),
+    };
+    for output in [
+        SystemGitRunner.run(root, &command)?,
+        SystemGitRunner::run_through(root, &command, repo.root(), Ok)?,
+    ] {
+        assert!(output.stdout_truncated());
+        assert_eq!(output.stdout().len(), limit);
+        assert!(!output.stderr_truncated());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn native_windows_search_checks_files_while_the_launcher_runs_git_grep() -> TestResult {
+    let repo = Fixture::new()?;
+    fs::write(repo.root().join("sample"), b"other text\n")?;
+    let service = repo.open()?;
+    let root = Some(service.root());
+    let command = GitCommand::Grep {
+        query: "absent".into(),
+    };
+    // The handle-based search successfully returns an empty list. Git grep
+    // communicates the same result with exit code 1.
+    let native = SystemGitRunner.run(root, &command)?;
+    assert!(native.success() && native.stdout().is_empty());
+    let wrapped = SystemGitRunner::run_through(root, &command, repo.root(), Ok)?;
+    assert_eq!(wrapped.code(), Some(1));
+    assert!(wrapped.stdout().is_empty());
+    Ok(())
+}
+
 fn check_link(root: &Path) -> TestResult {
     let service = ReadOnlyRepository::discover(SystemGitRunner, root)?;
     let file = path("linked/secret.txt");
@@ -341,7 +387,7 @@ fn revision_errors_do_not_look_like_missing_files() -> TestResult {
 #[test]
 fn custom_runner_preserves_limits_and_permission_errors() -> TestResult {
     use chronogit_core::domain::RepositoryRoot;
-    use chronogit_core::git::{CommandOutput, CommandStream, GitCommand, GitError, GitRunner};
+    use chronogit_core::git::{CommandOutput, CommandStream, GitError};
     use std::io::ErrorKind;
 
     struct Restricted;

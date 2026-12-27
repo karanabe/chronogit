@@ -8,7 +8,7 @@ guidelines, and required checks, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Current Implementation Status
 
-The current implementation covers the `0.11.0` scope described in
+The current implementation covers the `0.12.0` scope described in
 [`README.md`](README.md):
 
 - unstaged tracked and untracked worktree changes
@@ -22,6 +22,8 @@ The current implementation covers the `0.11.0` scope described in
 - optional validated XDG or explicit keymap configuration
 - opt-in profile-driven LSP navigation, hover, and document-symbol context
 - bounded, asynchronous Git reads through a typed command allowlist
+- [trusted Git launchers](crates/chronogit-core/README.md#run-git-through-a-launcher)
+  for clients that access the same worktree through host and guest paths
 - count-aware Vim movement, document search, Code marks, and shared Vim/LSP jump history
 - a framework-independent Vim motion and explicit Normal/Insert input contract
 - responsive terminal layouts

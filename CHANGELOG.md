@@ -4,6 +4,22 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+## 0.12.0
+
+This release pairs ChronoGit 0.12.0 with `chronogit-core` 0.12.0 and
+`vim-navigation` 0.2.1.
+
+### Added
+
+- Use `chronogit-core`'s `SystemGitRunner::run_through` to run Git through a
+  trusted launcher such as `wsl.exe`. Git uses the guest path for discovery,
+  status and search while Core retains host file checks and process limits.
+
+### Fixed
+
+- Prevent Git from opening a console window when a Windows GUI application
+  uses the default `SystemGitRunner`.
+
 ## 0.11.0
 
 This release pairs ChronoGit 0.11.0 with `chronogit-core` 0.11.0 and
