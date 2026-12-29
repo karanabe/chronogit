@@ -39,7 +39,7 @@ tempfile = "3.27.0"
 tokio = { version = "1.53.1", features = ["io-util", "macros", "process", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1.2.1"
 two-face = { version = "0.5.2", default-features = false, features = ["syntect-onig"] }
-unicode-width = "0.2.2"
+unicode-width = "0.2.3"
 url = "2.5.7"
 vim-navigation = { version = "0.2.1", path = "crates/vim-navigation" }
 

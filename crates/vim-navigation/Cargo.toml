@@ -23,7 +23,7 @@ include = [
 publish = ["crates-io"]
 
 [dependencies]
-unicode-width = "0.2.2"
+unicode-width = "0.2.3"
 
 [[bench]]
 name = "navigation"

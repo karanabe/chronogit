@@ -8,6 +8,7 @@ All notable changes to ChronoGit are documented here.
 
 - Reduce the runtime dependencies of `chronogit-core` to `libc` on Unix and
   `windows-sys` on Windows. Git paths still retain their original bytes on Unix.
+- Update `unicode-width` to 0.2.3 for both the terminal and `vim-navigation`.
 
 ## 0.12.0
 
