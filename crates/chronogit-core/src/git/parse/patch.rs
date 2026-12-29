@@ -1,7 +1,5 @@
 //! Parsing unified patches into display lines and tracked hunk positions.
 
-use bstr::ByteSlice;
-
 use crate::domain::{DiffDocument, DiffLine, DiffLineKind, LineNumber};
 use crate::git::OutputCompleteness;
 
@@ -22,7 +20,7 @@ pub(crate) fn parse_patch(input: &[u8], completeness: OutputCompleteness) -> Dif
     } else {
         input
     };
-    let text = retained.to_str_lossy();
+    let text = String::from_utf8_lossy(retained);
     if !completeness.is_truncated()
         && let Some(summary) = text.lines().find(|line| {
             line.starts_with("Binary files ")

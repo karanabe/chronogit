@@ -6,9 +6,6 @@ use std::fmt::{self, Display, Formatter};
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-use bstr::BString;
-
-#[cfg(unix)]
 use std::os::unix::ffi::OsStringExt;
 
 /// An absolute path to the discovered worktree root.
@@ -75,7 +72,7 @@ impl TryFrom<PathBuf> for RepositoryRoot {
 /// contain NUL, or contain empty, `.` or `..` components. Windows accepts UTF-8
 /// Git paths with forward slashes and rejects Win32 aliases and device names.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct RepoPath(#[cfg(unix)] BString, #[cfg(windows)] String);
+pub struct RepoPath(#[cfg(unix)] Vec<u8>, #[cfg(windows)] String);
 
 /// A failed [`RepoPath`] validation rule.
 #[non_exhaustive]
@@ -133,7 +130,7 @@ impl RepoPath {
             return Err(RepoPathError::InvalidComponent);
         }
         #[cfg(unix)]
-        return Ok(Self(BString::from(bytes)));
+        return Ok(Self(bytes));
         #[cfg(windows)]
         {
             let path = String::from_utf8(bytes).map_err(|_| RepoPathError::UnsupportedName)?;
@@ -164,7 +161,7 @@ impl RepoPath {
             let mut bytes = self.0.to_vec();
             bytes.push(b'/');
             bytes.extend_from_slice(child.as_bytes());
-            Self(BString::from(bytes))
+            Self(bytes)
         }
         #[cfg(windows)]
         {

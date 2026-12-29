@@ -11,6 +11,8 @@ mod runner;
 mod service;
 mod worktree;
 
+const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OutputCompleteness {
     Complete,

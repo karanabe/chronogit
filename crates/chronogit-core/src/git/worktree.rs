@@ -34,6 +34,24 @@ mod tests {
     use std::fs;
     use std::io::Read;
 
+    #[cfg(unix)]
+    #[test]
+    fn reads_complete_link_targets_across_buffer_sizes() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = open_root(dir.path())?;
+        fs::create_dir(dir.path().join("nested"))?;
+        for target in ["a/".repeat(128), "a/".repeat(256) + "b"] {
+            let name = format!("nested/link-{}", target.len());
+            std::os::unix::fs::symlink(&target, dir.path().join(&name))?;
+            let path = RepoPath::try_from(name.as_bytes())?;
+            let CurrentFile::Symlink { target: preview } = open_current_file(&root, &path)? else {
+                panic!("expected a symlink preview");
+            };
+            assert_eq!(preview, format!("symlink → {target}"));
+        }
+        Ok(())
+    }
+
     #[test]
     fn replacement_cannot_redirect_an_open_read() -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;

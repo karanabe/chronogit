@@ -4,6 +4,11 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+### Changed
+
+- Reduce the runtime dependencies of `chronogit-core` to `libc` on Unix and
+  `windows-sys` on Windows. Git paths still retain their original bytes on Unix.
+
 ## 0.12.0
 
 This release pairs ChronoGit 0.12.0 with `chronogit-core` 0.12.0 and

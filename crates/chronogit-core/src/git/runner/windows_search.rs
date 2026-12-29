@@ -12,7 +12,6 @@ use super::{
 };
 use crate::git::parse::parse_file_paths;
 use crate::git::worktree::{CurrentFile, open_current_file, open_root};
-use bstr::ByteSlice;
 
 pub(super) fn search(root: &RepositoryRoot, query: &str) -> Result<CommandOutput, GitError> {
     let operation = "search repository content";
@@ -53,7 +52,11 @@ pub(super) fn search(root: &RepositoryRoot, query: &str) -> Result<CommandOutput
             if count > MAX_STDOUT_BYTES {
                 return Err(GitError::OutputLimit { operation });
             }
-            if line.contains_str(query) {
+            // A UTF-8 query can only match inside a valid run of the original bytes.
+            if line
+                .utf8_chunks()
+                .any(|chunk| chunk.valid().contains(query))
+            {
                 let number = number.to_string();
                 let content = line.strip_suffix(b"\n").unwrap_or(&line);
                 if output.len() + path.as_bytes().len() + number.len() + content.len() + 3

@@ -13,11 +13,8 @@ include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-APACHE", "/LICENSE-MI
 default = []
 branch-switch = []
 
-[dependencies]
-bstr = { version = "1.13.1", default-features = false, features = ["std"] }
-
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.4", features = ["fs"] }
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [

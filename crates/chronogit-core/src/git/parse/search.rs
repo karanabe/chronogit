@@ -1,7 +1,5 @@
 //! Parsing NUL-delimited repository file and fixed-text match records.
 
-use bstr::ByteSlice;
-
 use crate::domain::{LineNumber, RepoPath, SearchHit};
 use crate::git::GitError;
 
@@ -19,7 +17,7 @@ pub(crate) fn parse_file_paths(input: &[u8]) -> Result<Vec<RepoPath>, GitError> 
 pub(crate) fn parse_grep_matches(mut input: &[u8]) -> Result<Vec<SearchHit>, GitError> {
     let mut matches = Vec::new();
     while !input.is_empty() {
-        let Some(path_end) = input.find_byte(0) else {
+        let Some(path_end) = input.iter().position(|&byte| byte == 0) else {
             return Err(GitError::parse(
                 "content search",
                 "result is missing the path separator",
@@ -29,7 +27,7 @@ pub(crate) fn parse_grep_matches(mut input: &[u8]) -> Result<Vec<SearchHit>, Git
             .map_err(|detail| GitError::parse("content search path", detail.to_string()))?;
         input = &input[path_end + 1..];
 
-        let Some(line_end) = input.find_byte(0) else {
+        let Some(line_end) = input.iter().position(|&byte| byte == 0) else {
             return Err(GitError::parse(
                 "content search",
                 "result is missing the line-number separator",
@@ -43,8 +41,11 @@ pub(crate) fn parse_grep_matches(mut input: &[u8]) -> Result<Vec<SearchHit>, Git
             .ok_or_else(|| GitError::parse("content search", "line number must be one-based"))?;
         input = &input[line_end + 1..];
 
-        let preview_end = input.find_byte(b'\n').unwrap_or(input.len());
-        let preview = input[..preview_end].to_str_lossy().into_owned();
+        let preview_end = input
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .unwrap_or(input.len());
+        let preview = String::from_utf8_lossy(&input[..preview_end]).into_owned();
         matches.push(SearchHit::content(path, line, preview));
         input = if preview_end == input.len() {
             &[]

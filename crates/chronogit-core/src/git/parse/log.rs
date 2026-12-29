@@ -1,7 +1,5 @@
 //! Parsing fixed-field commit records while retaining parent order.
 
-use bstr::ByteSlice;
-
 use crate::domain::{CommitSummary, ObjectId};
 use crate::git::GitError;
 
@@ -39,9 +37,9 @@ pub(crate) fn parse_commits(input: &[u8]) -> Result<Vec<CommitSummary>, GitError
             Ok(CommitSummary::new(
                 id,
                 parents,
-                author.to_str_lossy().into_owned(),
-                authored_at.to_str_lossy().into_owned(),
-                subject.to_str_lossy().into_owned(),
+                String::from_utf8_lossy(author).into_owned(),
+                String::from_utf8_lossy(authored_at).into_owned(),
+                String::from_utf8_lossy(subject).into_owned(),
             ))
         })
         .collect()

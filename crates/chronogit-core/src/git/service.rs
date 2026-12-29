@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::os::unix::ffi::OsStringExt;
 
 use super::worktree::{CurrentFile, open_current_file, open_root};
-use bstr::ByteSlice;
 
 use crate::domain::{
     ChangeArea, ChangedFile, CommitBaseline, CommitMessage, CommitPage, CommitSummary,
@@ -22,9 +21,10 @@ use crate::git::parse::{
     parse_changed_files, parse_commits, parse_file_paths, parse_grep_matches, parse_patch,
     parse_repository_status, parse_status, parse_tree_entries,
 };
-use crate::git::{CommandOutput, GitCommand, GitError, GitRunner, OutputCompleteness};
+use crate::git::{
+    CommandOutput, GitCommand, GitError, GitRunner, MAX_FILE_BYTES, OutputCompleteness,
+};
 
-const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
 const FILE_READ_WITH_TRUNCATION_SENTINEL: u64 = MAX_FILE_BYTES as u64 + 1;
 const REVISION_NOT_FOUND_EXIT_CODE: i32 = 1;
 const GREP_NO_MATCH_EXIT_CODE: i32 = 1;
@@ -167,13 +167,13 @@ impl<R: GitRunner, const CAN_SWITCH: bool> Repository<R, CAN_SWITCH> {
         records
             .split(|byte| *byte == b'\n')
             .map(|record| {
-                let (marker, reference) = record
-                    .split_once_str(b"\0")
-                    .ok_or_else(|| GitError::parse("local branches", "missing branch name"))?;
-                if !matches!(marker, b"*" | b" ") {
+                let [marker, 0, reference @ ..] = record else {
+                    return Err(GitError::parse("local branches", "missing branch name"));
+                };
+                if !matches!(marker, b'*' | b' ') {
                     return Err(GitError::parse("local branches", "invalid current marker"));
                 }
-                LocalBranch::from_ref(reference, marker == b"*")
+                LocalBranch::from_ref(reference, *marker == b'*')
                     .ok_or_else(|| GitError::parse("local branches", "invalid local reference"))
             })
             .collect()
@@ -495,7 +495,7 @@ impl<R: GitRunner, const CAN_SWITCH: bool> Repository<R, CAN_SWITCH> {
         ensure_complete(&output, "read commit message")?;
         ensure_success(&output, "read commit message")?;
         Ok(CommitMessage::new(
-            output.stdout().to_str_lossy().into_owned(),
+            String::from_utf8_lossy(output.stdout()).into_owned(),
         ))
     }
 
@@ -624,7 +624,7 @@ fn decode_file_document(
             summary: format!("Binary file: {}", path.display()),
         };
     }
-    let text = bytes.to_str_lossy();
+    let text = String::from_utf8_lossy(bytes);
     let text = if completeness.is_truncated() {
         TextFileDocument::truncated(text.lines().map(ToOwned::to_owned).collect())
     } else if retention.retains_exact_source() && matches!(&text, std::borrow::Cow::Borrowed(_)) {
@@ -655,7 +655,7 @@ fn command_failed(output: &CommandOutput, operation: &'static str) -> GitError {
     GitError::CommandFailed {
         operation,
         code: output.code(),
-        stderr: output.stderr().to_str_lossy().into_owned(),
+        stderr: String::from_utf8_lossy(output.stderr()).into_owned(),
     }
 }
 

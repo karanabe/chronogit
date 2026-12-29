@@ -59,6 +59,19 @@ fn path(name: &str) -> RepoPath {
 }
 
 #[test]
+fn literal_search_matches_original_bytes_around_invalid_utf8() -> TestResult {
+    let repo = Fixture::new()?;
+    fs::write(repo.root().join("mixed.txt"), b"left\xffright\n")?;
+    let service = repo.open()?;
+    let hits = service.search_content("right")?;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].preview(), "left\u{fffd}right");
+    assert!(service.search_content("\u{fffd}")?.is_empty());
+    assert!(service.search_content("leftright")?.is_empty());
+    Ok(())
+}
+
+#[test]
 fn unborn_staged_then_detached() -> TestResult {
     let repo = Fixture::new()?;
     let service = repo.open()?;
