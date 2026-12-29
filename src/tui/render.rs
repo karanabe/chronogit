@@ -27,6 +27,7 @@ use crate::layout::{
     SYMBOL_HEIGHT_PERCENT, SYMBOL_WIDTH_PERCENT, WIDE_FOOTER_WIDTH, centered, main_panes,
 };
 use crate::tui::graph::graph_prefixes;
+#[cfg(feature = "syntax-highlighting")]
 use crate::tui::highlight::{highlight_code, source_is_too_large};
 
 const ISO_DATE_PREFIX_BYTES: usize = 10;
@@ -774,7 +775,7 @@ fn document_lines(
     if let Some(message) = document.message() {
         return vec![decorate(plain(sanitize_inline(message)), 0)];
     }
-    let highlighted = source_spans(document.lines(), path);
+    let highlighted = source_spans(document.lines().iter(), path);
     let mut lines = document
         .lines()
         .iter()
@@ -1008,24 +1009,43 @@ fn diff_line(line: &DiffLine, syntax_spans: Option<Vec<Span<'static>>>) -> Line<
     Line::from(spans).style(line_style)
 }
 
-fn source_spans(
-    lines: &[String],
+#[cfg(not(feature = "syntax-highlighting"))]
+fn source_spans<'a>(
+    _lines: impl Iterator<Item = &'a String>,
+    _path: Option<&crate::domain::RepoPath>,
+) -> Option<Vec<Vec<Span<'static>>>> {
+    None
+}
+
+#[cfg(feature = "syntax-highlighting")]
+fn source_spans<'a>(
+    lines: impl ExactSizeIterator<Item = &'a String> + Clone,
     path: Option<&crate::domain::RepoPath>,
 ) -> Option<Vec<Vec<Span<'static>>>> {
     let bytes = lines
-        .iter()
+        .clone()
         .fold(0usize, |total, line| total.saturating_add(line.len()));
-    if source_is_too_large(bytes, lines.len()) {
+    let line_count = lines.len();
+    if source_is_too_large(bytes, line_count) {
         return None;
     }
-    let mut source = String::with_capacity(bytes.saturating_add(lines.len()));
+    let mut source = String::with_capacity(bytes.saturating_add(line_count));
     for line in lines {
         source.push_str(&sanitize_inline(line));
         source.push('\n');
     }
-    highlight_code(&source, path).filter(|highlighted| highlighted.len() == lines.len())
+    highlight_code(&source, path).filter(|highlighted| highlighted.len() == line_count)
 }
 
+#[cfg(not(feature = "syntax-highlighting"))]
+fn diff_source_spans(
+    _document: &DiffDocument,
+    _path: Option<&crate::domain::RepoPath>,
+) -> Vec<Option<Vec<Span<'static>>>> {
+    Vec::new()
+}
+
+#[cfg(feature = "syntax-highlighting")]
 fn diff_source_spans(
     document: &DiffDocument,
     path: Option<&crate::domain::RepoPath>,
@@ -1075,6 +1095,7 @@ fn diff_source_spans(
     result
 }
 
+#[cfg(feature = "syntax-highlighting")]
 fn diff_code_text(line: &DiffLine) -> Option<&str> {
     match line.kind() {
         DiffLineKind::Added => Some(line.text().strip_prefix('+').unwrap_or(line.text())),
@@ -1470,13 +1491,14 @@ fn full_file_document_lines(document: &FileDocument, state: &AppState) -> Vec<Li
 
     let source_len = document.lines().len();
     let suffix = source_lines.split_off(source_len.min(source_lines.len()));
-    let deleted_content = state
-        .full_file
-        .deleted_lines
-        .iter()
-        .map(|line| line.content.clone())
-        .collect::<Vec<_>>();
-    let highlighted = source_spans(&deleted_content, path);
+    let highlighted = source_spans(
+        state
+            .full_file
+            .deleted_lines
+            .iter()
+            .map(|line| &line.content),
+        path,
+    );
     let mut deletions = state.full_file.deleted_lines.iter().enumerate().peekable();
     let mut source_lines = source_lines.into_iter();
     let mut lines = Vec::with_capacity(
@@ -3491,16 +3513,19 @@ mod tests {
         assert!(backgrounds[&Color::Rgb(33, 58, 43)] > 40);
         assert!(backgrounds[&Color::Yellow] >= "needle".len());
         assert_eq!(backgrounds[&Color::LightCyan], 1);
-        let foregrounds = buffer
-            .content()
-            .iter()
-            .map(|cell| cell.fg)
-            .collect::<std::collections::HashSet<_>>();
-        assert!(foregrounds.len() > 3, "syntax token colors were flattened");
+        #[cfg(feature = "syntax-highlighting")]
+        {
+            let foregrounds = buffer
+                .content()
+                .iter()
+                .map(|cell| cell.fg)
+                .collect::<std::collections::HashSet<_>>();
+            assert!(foregrounds.len() > 3, "syntax token colors were flattened");
+        }
     }
 
     #[test]
-    fn syntax_highlights_code_inside_diff_hunks() {
+    fn diff_hunks_preserve_code_with_and_without_syntax_highlighting() {
         let mut state = state();
         state.diff.target = Some(DiffTarget::Worktree {
             path: RepoPath::from_bytes(b"src/example.rs".to_vec())
@@ -3521,16 +3546,29 @@ mod tests {
         };
         state.focus = FocusedPane::Diff;
         state.diff.vertical = 1;
-        state.diff.byte_column = 5;
+        // Keep the cursor on the '+' so it doesn't split the code into spans.
+        state.diff.byte_column = 0;
         state.diff.content = LoadState::Ready(document.clone());
 
         let lines = diff_lines(&document, &state);
-        let colors = lines[1]
-            .spans
-            .iter()
-            .filter_map(|span| span.style.fg)
-            .collect::<std::collections::HashSet<_>>();
-        assert!(colors.len() > 3, "diff code should retain token colors");
+        assert!(
+            lines[1]
+                .to_string()
+                .ends_with("+pub fn answer() -> u32 { 42 }")
+        );
+        if cfg!(feature = "syntax-highlighting") {
+            let colors = lines[1]
+                .spans
+                .iter()
+                .filter_map(|span| span.style.fg)
+                .collect::<std::collections::HashSet<_>>();
+            assert!(colors.len() > 3, "diff code should retain token colors");
+        } else {
+            assert_eq!(
+                lines[1].spans.last(),
+                Some(&Span::raw("pub fn answer() -> u32 { 42 }"))
+            );
+        }
     }
 
     #[test]

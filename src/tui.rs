@@ -7,6 +7,7 @@
 //! [`AppState`]: crate::app::AppState
 
 mod graph;
+#[cfg(feature = "syntax-highlighting")]
 mod highlight;
 pub mod keymap;
 pub mod render;

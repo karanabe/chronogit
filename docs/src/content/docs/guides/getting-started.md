@@ -31,6 +31,8 @@ chronogit --view history
 
 To install from source, run `cargo install --path . --locked` at the root of the ChronoGit checkout.
 
+The default `syntax-highlighting` feature colors source code in files and diffs. Add `--no-default-features` to either install command to skip the syntax engine and its native Oniguruma dependency. Both builds highlight additions, deletions and search matches. Both support [language servers](/reference/lsp/) through `--lsp`.
+
 :::tip[If Changes is empty]
 Running `chronogit` without options opens **Changes**. It can be empty when all your work is committed. Press `Space`, release it, then press `2` to open **History**. This guide writes that sequence as `Space 2`.
 :::

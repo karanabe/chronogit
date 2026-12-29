@@ -31,6 +31,8 @@ chronogit --view history
 
 ソースからインストールする場合は、ChronoGit のルートで `cargo install --path . --locked` を実行します。
 
+既定では `syntax-highlighting` 機能が有効で、ファイルや差分のコードを構文に応じて色分けします。構文ハイライトとネイティブライブラリの Oniguruma を省くには、上記のどちらかのインストールコマンドに `--no-default-features` を追加してください。どちらの構成でも追加行・削除行や検索結果は強調表示され、`--lsp` で[言語サーバー](/ja/reference/lsp/)を利用できます。
+
 :::tip[Changes が空のとき]
 `chronogit` だけで起動すると **Changes** が開きます。変更がすべてコミット済みなら、ここは空です。`Space` を押して離し、続けて `2` を押すと **History** に移ります。以降、この押し方を `Space 2` と書きます。
 :::

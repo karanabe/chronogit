@@ -4,6 +4,11 @@ All notable changes to ChronoGit are documented here.
 
 ## Unreleased
 
+### Added
+
+- Build with `--no-default-features` to omit syntax highlighting and Oniguruma.
+  LSP support remains available in every build.
+
 ### Changed
 
 - Reduce the runtime dependencies of `chronogit-core` to `libc` on Unix and

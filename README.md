@@ -26,6 +26,11 @@ and 24 rows tall.
 cargo install chronogit --locked
 ```
 
+The default `syntax-highlighting` feature colors source code and diffs.
+Add `--no-default-features` to the install command to skip the syntax engine
+and its native Oniguruma dependency. Both builds include LSP support and
+highlight search matches, additions, and deletions.
+
 Open **History** from any directory in a Git working tree. You can inspect
 a past commit even when you have no local edits.
 
